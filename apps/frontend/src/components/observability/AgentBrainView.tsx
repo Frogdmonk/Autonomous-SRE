@@ -16,7 +16,9 @@ import {
   ShieldAlert,
   Sparkles,
   Terminal,
+  XCircle,
 } from "lucide-react";
+import { Button } from "@/components/ui";
 
 const GRAPH_STAGES = [
   { id: "collect_evidence", label: "Collect Telemetry", sub: "Prom · Loki · Tempo" },
@@ -40,8 +42,18 @@ const SOURCE_STYLE: Record<string, string> = {
   topology: "bg-[#30D158]/15 text-[#30D158] border-[#30D158]/30",
 };
 
-export function AgentBrainView({ data }: { data: LiveObservabilitySnapshot }) {
-  const { active_run, steps, evidence, hypotheses, historical_matches, llm_telemetry } =
+export function AgentBrainView({
+  data,
+  onApprove,
+  onReject,
+  isDeciding = false,
+}: {
+  data: LiveObservabilitySnapshot;
+  onApprove?: (proposalId: string) => void;
+  onReject?: (proposalId: string) => void;
+  isDeciding?: boolean;
+}) {
+  const { active_run, steps, evidence, hypotheses, historical_matches, llm_telemetry, pending_proposal } =
     data.agent;
 
   const stepByNode = useMemo(() => {
@@ -185,6 +197,65 @@ export function AgentBrainView({ data }: { data: LiveObservabilitySnapshot }) {
             );
           })}
         </div>
+
+        {/* Inline Human Gate Approval Prompt right under 09 Human Gate */}
+        {pending_proposal && (
+          <div className="mt-4 rounded-[12px] border border-[#FF9F0A]/45 bg-[#FF9F0A]/[0.07] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-2xl space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-[#FF9F0A]" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
+                    Human Gate · Operator Sign-Off Required
+                  </span>
+                  <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono-code text-[10px] text-zinc-200">
+                    risk: {pending_proposal.risk_level}
+                  </span>
+                </div>
+                <div className="text-[14px] font-semibold text-[#F5F5F7]">
+                  <span className="font-mono-code text-[#FFB340]">
+                    {pending_proposal.action_type}
+                  </span>{" "}
+                  on <span className="font-mono-code">{pending_proposal.target_service}</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#D1D1D6]">
+                  {pending_proposal.rationale}
+                </p>
+                {pending_proposal.rollback_plan && (
+                  <p className="text-[11.5px] text-[#98989F]">
+                    <span className="font-semibold text-[#D1D1D6]">Rollback plan:</span>{" "}
+                    {pending_proposal.rollback_plan}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {onReject && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={isDeciding}
+                    onClick={() => onReject(pending_proposal.id)}
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Reject
+                  </Button>
+                )}
+                {onApprove && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={isDeciding}
+                    onClick={() => onApprove(pending_proposal.id)}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {isDeciding ? "Executing…" : "Approve & Execute"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3-Column Glass Box: Tool Calls | RAG Memory | LLM Reasoning */}

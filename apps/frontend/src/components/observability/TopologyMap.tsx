@@ -9,6 +9,7 @@ import {
   Flame,
   GitBranch,
   Layers,
+  PhoneCall,
   Radio,
   Server,
   ShieldAlert,
@@ -237,6 +238,11 @@ export function TopologyMap({
   const agentStatus = data.stack.agent_ai.status;
   const agentActive = agentStatus === "running" || agentStatus === "awaiting_approval";
   const lastStep = data.agent.steps[data.agent.steps.length - 1];
+  const voice = data.stack.voice_alerts;
+  const latestCall = voice?.recent_calls?.[0];
+  const callActiveOrRecent = Boolean(
+    latestCall && (latestCall.status === "initiated" || latestCall.escalated_to_backup),
+  );
 
   return (
     <div className="overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#111114] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
@@ -376,7 +382,7 @@ export function TopologyMap({
           <span className="text-[11.5px] text-[#63636A]">Click any stage to jump to its view</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {/* 01 Prometheus */}
           <button
             type="button"
@@ -534,7 +540,128 @@ export function TopologyMap({
               )}
             </div>
           </button>
+
+          {/* 06 On-Call Voice (Vobiz) */}
+          <button
+            type="button"
+            onClick={() => onFocusTab?.("logs")}
+            className={`rounded-[11px] border p-3.5 text-left transition ${
+              latestCall?.status === "failed"
+                ? "border-[#FF453A]/45 bg-[#FF453A]/[0.07]"
+                : callActiveOrRecent
+                  ? "border-[#FF9F0A]/50 bg-[#FF9F0A]/[0.07]"
+                  : "border-white/[0.07] bg-[#111114] hover:border-white/[0.16]"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#F5F5F7]">
+                <PhoneCall
+                  className={`h-3.5 w-3.5 ${
+                    callActiveOrRecent ? "text-[#FF9F0A]" : "text-[#98989F]"
+                  }`}
+                />
+                On-Call Voice
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    callActiveOrRecent
+                      ? "animate-ping bg-[#FF9F0A]"
+                      : voice?.enabled
+                        ? "bg-[#30D158]"
+                        : "bg-[#63636A]"
+                  }`}
+                />
+                <span className="font-mono-code text-[10px] text-[#63636A]">06</span>
+              </span>
+            </div>
+            <p className="mt-1.5 truncate font-mono-code text-[11.5px] text-[#8E8E93]">
+              {latestCall
+                ? `${latestCall.is_backup ? "Backup: " : "Primary: "}${latestCall.to_number}`
+                : voice?.oncall_numbers?.length
+                  ? `${voice.oncall_numbers.length} responders ready`
+                  : "Unconfigured"}
+            </p>
+            <div className="mt-2 font-mono-code text-[11.5px] font-medium tabular-nums">
+              {latestCall ? (
+                <span
+                  className={
+                    latestCall.escalated_to_backup || latestCall.is_backup
+                      ? "text-[#FF9F0A]"
+                      : latestCall.status === "initiated"
+                        ? "text-[#30D158]"
+                        : "text-[#98989F]"
+                  }
+                >
+                  {latestCall.escalated_to_backup
+                    ? "Escalated → Backup"
+                    : latestCall.hangup_cause
+                      ? `${latestCall.hangup_status || latestCall.status} (${latestCall.hangup_cause})`
+                      : latestCall.status}
+                </span>
+              ) : (
+                <span className="text-[#98989F]">
+                  {voice?.calls_last_hour ?? 0}/{voice?.max_calls_per_hour ?? 5} calls/hr
+                </span>
+              )}
+            </div>
+          </button>
         </div>
+
+        {/* Live Vobiz Voice Failover Strip */}
+        {voice && (voice.oncall_numbers.length > 0 || voice.recent_calls.length > 0) && (
+          <div className="mt-3.5 rounded-[10px] border border-white/[0.06] bg-[#111114] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+              <div className="flex flex-wrap items-center gap-2 text-[#D1D1D6]">
+                <span className="font-semibold text-[#F5F5F7]">Voice Escalation Chain:</span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono-code text-[11px] text-[#8E8E93]">
+                  CRITICAL Log / Incident
+                </span>
+                <ArrowRight className="h-3 w-3 text-[#63636A]" />
+                {voice.oncall_numbers.map((num, idx) => {
+                  const activeForNum =
+                    latestCall && latestCall.to_number === num ? latestCall : null;
+                  return (
+                    <span key={num} className="inline-flex items-center gap-1.5">
+                      {idx > 0 && (
+                        <>
+                          <span className="text-[10.5px] text-[#63636A]">if no answer</span>
+                          <ArrowRight className="h-3 w-3 text-[#63636A]" />
+                        </>
+                      )}
+                      <span
+                        className={`rounded-md border px-2 py-0.5 font-mono-code text-[11px] ${
+                          activeForNum?.status === "initiated"
+                            ? "border-[#FF9F0A]/45 bg-[#FF9F0A]/15 text-[#FFB340]"
+                            : "border-white/[0.08] bg-[#0A0A0C] text-[#E5E5EA]"
+                        }`}
+                      >
+                        {idx === 0 ? "1st " : "2nd "}
+                        {num}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+              <span className="font-mono-code text-[11px] text-[#8E8E93] tabular-nums">
+                {voice.calls_last_hour}/{voice.max_calls_per_hour} calls/hr
+                {voice.dry_run ? " · DRY_RUN" : ""}
+              </span>
+            </div>
+            {latestCall && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.05] pt-2 text-[11px] text-[#98989F]">
+                <span className="truncate">
+                  Latest call: <span className="text-[#E5E5EA]">{latestCall.summary}</span>
+                </span>
+                <span className="font-mono-code text-[#D1D1D6]">
+                  {latestCall.status}
+                  {latestCall.hangup_cause ? ` · ${latestCall.hangup_cause}` : ""}
+                  {latestCall.call_uuid ? ` · ${latestCall.call_uuid.slice(0, 8)}` : ""}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Subtle DB / RAG footer */}

@@ -34,6 +34,8 @@ _LOCK = threading.Lock()
 _FINGERPRINT_LAST_CALL: dict[str, float] = {}
 _HOURLY_CALL_TIMESTAMPS: deque[float] = deque()
 _ALERT_SUMMARIES: dict[str, tuple[float, str]] = {}
+_ALERT_ESCALATION: dict[str, dict[str, Any]] = {}
+_RECENT_CALL_EVENTS: deque[dict[str, Any]] = deque(maxlen=25)
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -110,6 +112,8 @@ def reset_rate_limiter_state() -> None:
         _FINGERPRINT_LAST_CALL.clear()
         _HOURLY_CALL_TIMESTAMPS.clear()
         _ALERT_SUMMARIES.clear()
+        _ALERT_ESCALATION.clear()
+        _RECENT_CALL_EVENTS.clear()
 
 
 def sanitize_alert_summary(raw: str, max_len: int = 160) -> str:
@@ -150,6 +154,190 @@ def get_alert_summary(alert_id: str) -> str | None:
             _ALERT_SUMMARIES.pop(alert_id, None)
             return None
         return summary
+
+
+def _record_call_event(
+    *,
+    alert_id: str,
+    summary: str,
+    to_number: str,
+    attempt_index: int,
+    status: str,
+    call_uuid: str | None = None,
+    error: str | None = None,
+) -> None:
+    with _LOCK:
+        _RECENT_CALL_EVENTS.appendleft(
+            {
+                "alert_id": alert_id,
+                "summary": summary,
+                "to_number": to_number,
+                "attempt_index": attempt_index,
+                "is_backup": attempt_index > 0,
+                "status": status,
+                "call_uuid": call_uuid,
+                "hangup_status": None,
+                "hangup_cause": None,
+                "escalated_to_backup": False,
+                "error": error,
+                "ts": time.time(),
+            }
+        )
+
+
+def record_hangup_outcome(
+    alert_id: str,
+    *,
+    call_status: str,
+    hangup_cause: str,
+    escalated: bool,
+) -> None:
+    if not alert_id:
+        return
+    with _LOCK:
+        for ev in _RECENT_CALL_EVENTS:
+            if ev.get("alert_id") == alert_id:
+                ev["hangup_status"] = call_status
+                ev["hangup_cause"] = hangup_cause
+                ev["escalated_to_backup"] = escalated
+                break
+        state = _ALERT_ESCALATION.get(alert_id)
+        if state is not None:
+            state["hangup_received"] = True
+
+
+def get_vobiz_live_status() -> dict[str, Any]:
+    cfg = VobizConfig.from_env()
+    now = time.time()
+    one_hour_ago = now - 3600.0
+    with _LOCK:
+        while _HOURLY_CALL_TIMESTAMPS and _HOURLY_CALL_TIMESTAMPS[0] < one_hour_ago:
+            _HOURLY_CALL_TIMESTAMPS.popleft()
+        calls_last_hour = len(_HOURLY_CALL_TIMESTAMPS)
+        recent = [dict(ev) for ev in _RECENT_CALL_EVENTS]
+
+    return {
+        "enabled": bool(
+            cfg.auth_id
+            and cfg.auth_token
+            and cfg.from_number
+            and cfg.oncall_numbers
+            and cfg.public_base_url
+        ),
+        "dry_run": cfg.dry_run,
+        "from_number": cfg.from_number,
+        "oncall_numbers": list(cfg.oncall_numbers),
+        "calls_last_hour": calls_last_hour,
+        "max_calls_per_hour": cfg.max_calls_per_hour,
+        "recent_calls": recent,
+    }
+
+
+def _store_escalation_state(
+    alert_id: str,
+    *,
+    summary: str,
+    numbers: list[str],
+    index: int,
+    fingerprint: str,
+    config: VobizConfig,
+) -> None:
+    with _LOCK:
+        _ALERT_ESCALATION[alert_id] = {
+            "ts": time.time(),
+            "summary": summary,
+            "numbers": list(numbers),
+            "index": index,
+            "fingerprint": fingerprint,
+            "config": config,
+            "escalated": False,
+            "hangup_received": False,
+        }
+
+
+def _schedule_hangup_watchdog(alert_id: str, wait_seconds: float = 31.0) -> None:
+    """Fallback timer: if /vobiz/hangup never arrives (e.g. tunnel drop), escalate anyway."""
+    def _watchdog() -> None:
+        with _LOCK:
+            state = _ALERT_ESCALATION.get(alert_id)
+            if state is None or state.get("hangup_received") or state.get("escalated"):
+                return
+            next_idx = int(state["index"]) + 1
+            if next_idx >= len(state["numbers"]):
+                return
+        logger.warning(
+            "No hangup webhook received within %.0fs for alert_id=%s; escalating to backup",
+            wait_seconds,
+            alert_id,
+            extra={"extra_fields": {"skip_vobiz": True}},
+        )
+        escalateNextOnCall(alert_id)
+
+    t = threading.Timer(wait_seconds, _watchdog)
+    t.daemon = True
+    t.name = f"vobiz-watchdog-{alert_id}"
+    t.start()
+
+
+def is_unanswered_hangup(
+    *,
+    call_status: str,
+    hangup_cause: str,
+    duration: str,
+) -> bool:
+    """Return True when Vobiz hangup indicates the callee did not answer."""
+    status_l = call_status.strip().lower()
+    cause_l = hangup_cause.strip().lower()
+    if status_l in ("no-answer", "busy", "failed", "canceled", "cancelled", "timeout"):
+        return True
+    if cause_l in (
+        "no_answer",
+        "no_user_response",
+        "user_busy",
+        "call_rejected",
+        "originator_cancel",
+        "recovery_on_timer_expire",
+        "allotted_timeout",
+        "cancel",
+    ):
+        return True
+    try:
+        if duration.strip() != "" and int(float(duration)) == 0 and cause_l != "normal_clearing":
+            return True
+    except ValueError:
+        pass
+    return False
+
+
+def escalateNextOnCall(
+    alert_id: str,
+    *,
+    http_client: httpx.Client | None = None,
+    sleep_fn: Any = time.sleep,
+) -> VobizCallResult | None:
+    """Place a sequential failover call to the next on-call number if the previous one missed."""
+    with _LOCK:
+        state = _ALERT_ESCALATION.get(alert_id)
+        if state is None or state.get("escalated"):
+            return None
+        next_idx = int(state["index"]) + 1
+        numbers: list[str] = state["numbers"]
+        if next_idx >= len(numbers):
+            return None
+        state["escalated"] = True
+        summary = str(state["summary"])
+        cfg: VobizConfig = state["config"]
+        fp = str(state["fingerprint"])
+
+    return triggerCriticalCall(
+        summary,
+        config=cfg,
+        http_client=http_client,
+        sleep_fn=sleep_fn,
+        _recipient_index=next_idx,
+        _bypass_cooldown=True,
+        _fingerprint_override=fp,
+    )
 
 
 def build_vobiz_speak_xml(
@@ -203,22 +391,28 @@ def triggerCriticalCall(
     config: VobizConfig | None = None,
     http_client: httpx.Client | None = None,
     sleep_fn: Any = time.sleep,
+    _recipient_index: int = 0,
+    _bypass_cooldown: bool = False,
+    _fingerprint_override: str | None = None,
 ) -> VobizCallResult:
     """Place a Vobiz outbound alert call for a CRITICAL error.
 
-    Never raises back into the caller and guards against recursive logging loops.
+    Calls the primary on-call number first; if unanswered, /vobiz/hangup escalates
+    sequentially to subsequent numbers in ONCALL_NUMBERS.
     """
     token = _in_vobiz_call.set(True)
     try:
         cfg = config or VobizConfig.from_env()
         clean_summary = sanitize_alert_summary(errorSummary)
-        fp = compute_error_fingerprint(clean_summary, service=service, stack_top_frame=stackTopFrame)
+        fp = _fingerprint_override or compute_error_fingerprint(
+            clean_summary, service=service, stack_top_frame=stackTopFrame
+        )
         alert_id = uuid.uuid4().hex[:12]
         _store_alert_summary(alert_id, clean_summary)
 
         skip_reason = _check_and_reserve_quota(
             fp,
-            cooldown_seconds=cfg.cooldown_seconds,
+            cooldown_seconds=0 if _bypass_cooldown else cfg.cooldown_seconds,
             max_calls_per_hour=cfg.max_calls_per_hour,
         )
         if skip_reason is not None:
@@ -227,6 +421,13 @@ def triggerCriticalCall(
                 skip_reason,
                 fp,
                 extra={"extra_fields": {"skip_vobiz": True, "fingerprint": fp}},
+            )
+            _record_call_event(
+                alert_id=alert_id,
+                summary=clean_summary,
+                to_number=cfg.oncall_numbers[0] if cfg.oncall_numbers else "",
+                attempt_index=_recipient_index,
+                status=skip_reason,
             )
             return VobizCallResult(status=skip_reason, alert_id=alert_id, fingerprint=fp)
 
@@ -247,8 +448,17 @@ def triggerCriticalCall(
                 fingerprint=fp,
             )
 
+        idx = max(0, min(_recipient_index, max(0, len(cfg.oncall_numbers) - 1)))
+        to_field = cfg.oncall_numbers[idx] if cfg.oncall_numbers else ""
+        _store_escalation_state(
+            alert_id,
+            summary=clean_summary,
+            numbers=cfg.oncall_numbers,
+            index=idx,
+            fingerprint=fp,
+            config=cfg,
+        )
         endpoint = f"{_VOBIZ_BASE_URL}/Account/{cfg.auth_id}/Call/"
-        to_field = "<".join(cfg.oncall_numbers[:1000])
         payload: dict[str, Any] = {
             "from": cfg.from_number,
             "to": to_field,
@@ -256,7 +466,7 @@ def triggerCriticalCall(
             "answer_method": "POST",
             "hangup_url": f"{cfg.public_base_url}/vobiz/hangup?alert_id={alert_id}",
             "hangup_method": "POST",
-            "ring_timeout": 30,
+            "ring_timeout": 25,
             "time_limit": 120,
         }
 
@@ -268,6 +478,13 @@ def triggerCriticalCall(
                 alert_id,
                 clean_summary,
                 extra={"extra_fields": {"skip_vobiz": True, "dry_run": True, "payload_to": to_field}},
+            )
+            _record_call_event(
+                alert_id=alert_id,
+                summary=clean_summary,
+                to_number=to_field,
+                attempt_index=idx,
+                status="dry_run",
             )
             return VobizCallResult(
                 status="dry_run",
@@ -308,6 +525,16 @@ def triggerCriticalCall(
                             resp.status_code,
                             extra={"extra_fields": {"skip_vobiz": True, "call_uuid": call_uuid}},
                         )
+                        _record_call_event(
+                            alert_id=alert_id,
+                            summary=clean_summary,
+                            to_number=to_field,
+                            attempt_index=idx,
+                            status="initiated",
+                            call_uuid=call_uuid,
+                        )
+                        if idx + 1 < len(cfg.oncall_numbers):
+                            _schedule_hangup_watchdog(alert_id, wait_seconds=31.0)
                         return VobizCallResult(
                             status="initiated",
                             alert_id=alert_id,
@@ -328,6 +555,14 @@ def triggerCriticalCall(
                             resp.status_code,
                             body_snippet,
                             extra={"extra_fields": {"skip_vobiz": True, "alert_id": alert_id}},
+                        )
+                        _record_call_event(
+                            alert_id=alert_id,
+                            summary=clean_summary,
+                            to_number=to_field,
+                            attempt_index=idx,
+                            status="failed",
+                            error=last_error,
                         )
                         return VobizCallResult(
                             status="failed",

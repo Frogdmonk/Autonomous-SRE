@@ -5,13 +5,21 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import threading
 from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from alerting.vobizCaller import build_vobiz_speak_xml, get_alert_summary, sanitize_alert_summary
+from alerting.vobizCaller import (
+    build_vobiz_speak_xml,
+    escalateNextOnCall,
+    get_alert_summary,
+    is_unanswered_hangup,
+    record_hangup_outcome,
+    sanitize_alert_summary,
+)
 
 logger = logging.getLogger("apps.api.routers.vobiz_webhooks")
 router = APIRouter(prefix="/vobiz", tags=["vobiz"])
@@ -40,7 +48,7 @@ def _parse_webhook_payload(raw_body: str, content_type: str) -> dict[str, Any]:
     return {k: v[0] if len(v) == 1 else v for k, v in parsed_qs.items()}
 
 
-@router.post("/answer")
+@router.api_route("/answer", methods=["GET", "POST"])
 async def vobiz_answer(
     request: Request,
     alert_id: str = Query(default="", max_length=64),
@@ -60,7 +68,7 @@ async def vobiz_answer(
     return Response(content=xml_body, media_type="application/xml")
 
 
-@router.post("/hangup")
+@router.api_route("/hangup", methods=["GET", "POST"])
 async def vobiz_hangup(
     request: Request,
     alert_id: str = Query(default="", max_length=64),
@@ -88,12 +96,35 @@ async def vobiz_hangup(
         hangup_cause,
         duration,
     )
+
+    escalated = False
+    if alert_id and is_unanswered_hangup(
+        call_status=call_status,
+        hangup_cause=hangup_cause,
+        duration=duration,
+    ):
+        escalated = True
+        threading.Thread(
+            target=escalateNextOnCall,
+            args=(alert_id,),
+            daemon=True,
+            name=f"vobiz-escalate-{alert_id}",
+        ).start()
+
+    record_hangup_outcome(
+        alert_id,
+        call_status=call_status,
+        hangup_cause=hangup_cause,
+        escalated=escalated,
+    )
+
     return {
         "ok": True,
         "alert_id": alert_id,
         "call_uuid": call_uuid,
         "call_status": call_status,
         "hangup_cause": hangup_cause,
+        "escalated_to_backup": escalated,
     }
 
 

@@ -66,7 +66,7 @@ def test_vobiz_call_success_and_multiple_recipients() -> None:
     }
     body = call_args.kwargs["json"]
     assert body["from"] == "+14155551234"
-    assert body["to"] == "+919876543210<+919876543211"
+    assert body["to"] == "+919876543210"
     assert body["answer_method"] == "POST"
     assert body["answer_url"].startswith("https://example.ngrok-free.app/vobiz/answer?alert_id=")
     assert body["hangup_method"] == "POST"
@@ -252,3 +252,58 @@ def test_critical_logger_hook_and_no_recursion_on_failure() -> None:
 
     assert len(calls) == 1
     assert "Unhandled panic in checkout-api" in calls[0]
+
+
+def test_vobiz_hangup_no_answer_escalates_to_backup_number(tmp_path) -> None:
+    reset_rate_limiter_state()
+    mock_client = MagicMock(spec=httpx.Client)
+    r201 = MagicMock(spec=httpx.Response)
+    r201.status_code = 201
+    r201.content = b'{"call_uuid": "call-1"}'
+    r201.json.return_value = {"call_uuid": "call-1"}
+    mock_client.post.return_value = r201
+
+    cfg_vobiz = _test_config(oncall_numbers=["+919384406839", "+919380306354"])
+    first = triggerCriticalCall(
+        "Primary on-call missed alert",
+        config=cfg_vobiz,
+        http_client=mock_client,
+    )
+    assert first.status == "initiated"
+    assert mock_client.post.call_args.kwargs["json"]["to"] == "+919384406839"
+
+    db_file = tmp_path / "vobiz_esc.db"
+    app = create_app(
+        Settings(
+            database_url=f"sqlite:///{db_file}",
+            detector_enabled=False,
+            job_worker_enabled=False,
+        )
+    )
+    escalated_calls: list[str] = []
+
+    def _fake_esc(alert_id: str) -> None:
+        escalated_calls.append(alert_id)
+
+    with TestClient(app) as client:
+        with patch("apps.api.routers.vobiz_webhooks.escalateNextOnCall", side_effect=_fake_esc):
+            r_ans = client.post(
+                f"/vobiz/hangup?alert_id={first.alert_id}",
+                data={"CallUUID": "call-1", "CallStatus": "completed", "HangupCause": "NORMAL_CLEARING", "Duration": "12"},
+            )
+            assert r_ans.status_code == 200
+            assert r_ans.json()["escalated_to_backup"] is False
+            time.sleep(0.05)
+            assert escalated_calls == []
+
+            r_miss = client.post(
+                f"/vobiz/hangup?alert_id={first.alert_id}",
+                data={"CallUUID": "call-1", "CallStatus": "no-answer", "HangupCause": "NO_ANSWER", "Duration": "0"},
+            )
+            assert r_miss.status_code == 200
+            assert r_miss.json()["escalated_to_backup"] is True
+            deadline = time.time() + 2.0
+            while not escalated_calls and time.time() < deadline:
+                time.sleep(0.02)
+            assert escalated_calls == [first.alert_id]
+

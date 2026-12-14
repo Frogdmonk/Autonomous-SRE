@@ -14,6 +14,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Terminal,
+  XCircle,
   Zap,
 } from "lucide-react";
 import { Button, PageHeader, SegmentedControl } from "@/components/ui";
@@ -90,7 +91,27 @@ export default function LiveObservabilityPage() {
     onSuccess: () => {
       setBannerMsg({
         kind: "ok",
-        text: "Remediation approved & executing! Watch the active fault clear and charts return to green.",
+        text: "Remediation approved & executing! Watch stages 10–12 run and metrics return to green.",
+      });
+      void queryClient.invalidateQueries({ queryKey: ["live-observability"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    },
+    onError: (err: Error) => {
+      setBannerMsg({ kind: "error", text: err.message });
+    },
+  });
+
+  const rejectMut = useMutation({
+    mutationFn: (proposalId: string) =>
+      api.rejectProposal(
+        proposalId,
+        operator.trim() || "sre-operator",
+        "Rejected live from Glass Box Mission Control",
+      ),
+    onSuccess: () => {
+      setBannerMsg({
+        kind: "info",
+        text: "Remediation proposal rejected. No infrastructure changes were executed.",
       });
       void queryClient.invalidateQueries({ queryKey: ["live-observability"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
@@ -234,10 +255,19 @@ export default function LiveObservabilityPage() {
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                   <Button
+                    variant="danger"
+                    size="md"
+                    onClick={() => rejectMut.mutate(pending.id)}
+                    disabled={approveMut.isPending || rejectMut.isPending}
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Reject
+                  </Button>
+                  <Button
                     variant="primary"
                     size="md"
                     onClick={() => approveMut.mutate(pending.id)}
-                    disabled={approveMut.isPending}
+                    disabled={approveMut.isPending || rejectMut.isPending}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {approveMut.isPending ? "Executing…" : "Approve & Execute"}
@@ -335,7 +365,12 @@ export default function LiveObservabilityPage() {
                       {data.stack.agent_ai.active_model}
                     </span>
                   </div>
-                  <AgentBrainView data={data} />
+                  <AgentBrainView
+                    data={data}
+                    onApprove={(proposalId) => approveMut.mutate(proposalId)}
+                    onReject={(proposalId) => rejectMut.mutate(proposalId)}
+                    isDeciding={approveMut.isPending || rejectMut.isPending}
+                  />
                 </section>
               )}
 

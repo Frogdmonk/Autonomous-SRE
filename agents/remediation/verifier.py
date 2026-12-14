@@ -43,6 +43,7 @@ async def verify_service_recovery(
     deadline = start + max(poll_seconds, timeout_seconds)
     checks: list[dict[str, Any]] = []
     consecutive = 0
+    prev_db_errs: float | None = None
     probe_service = "payments-service" if service == "sim-db" else service
 
     while True:
@@ -67,12 +68,20 @@ async def verify_service_recovery(
 
             err_limit = max(0.05, baseline_error_ratio * 1.5)
             lat_limit = max(1.0, baseline_p95_seconds * 1.5)
+            # In a 5m rolling window, historical db_errors stay > 1.0 for 5m after recovery;
+            # check whether db_errors are no longer increasing since the prior poll.
+            db_healthy = (
+                service != "sim-db"
+                or db_errs <= 1.0
+                or (prev_db_errs is not None and db_errs <= prev_db_errs + 1.0)
+            )
+            prev_db_errs = db_errs
 
             healthy = (
                 not alert_firing
                 and err_ratio <= err_limit
                 and p95 <= lat_limit
-                and (service != "sim-db" or db_errs <= 1.0)
+                and db_healthy
             )
             if healthy:
                 consecutive += 1

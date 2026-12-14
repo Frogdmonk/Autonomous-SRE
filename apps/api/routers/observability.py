@@ -253,15 +253,37 @@ async def get_live_observability(
             pass
 
     if target_run is None:
-        target_run = (
+        active_runs = list(
             db.execute(
                 select(AgentRun)
                 .where(AgentRun.status.in_(("running", "awaiting_approval")))
                 .order_by(AgentRun.started_at.desc())
-            )
-            .scalars()
-            .first()
+            ).scalars()
         )
+        now_utc = datetime.now(UTC)
+        for cand in active_runs:
+            if cand.status == "awaiting_approval":
+                has_live_prop = (
+                    db.execute(
+                        select(RemediationProposalRow.id).where(
+                            RemediationProposalRow.run_id == cand.id,
+                            RemediationProposalRow.status == "awaiting_approval",
+                            (RemediationProposalRow.expires_at.is_(None))
+                            | (RemediationProposalRow.expires_at > now_utc),
+                        )
+                    ).first()
+                    is not None
+                )
+                if not has_live_prop:
+                    cand.status = "escalated"
+                    cand.finished_at = now_utc
+                    cand_inc = db.get(Incident, cand.incident_id)
+                    if cand_inc is not None and cand_inc.status == "awaiting_approval":
+                        cand_inc.status = "escalated"
+                    db.commit()
+                    continue
+            target_run = cand
+            break
     if target_run is None:
         target_run = (
             db.execute(select(AgentRun).order_by(AgentRun.started_at.desc()))
@@ -477,6 +499,9 @@ async def get_live_observability(
                 "status": "live" if sim_ok else "offline",
                 "active_faults": active_fault_count,
             },
+            "voice_alerts": __import__(
+                "alerting.vobizCaller", fromlist=["get_vobiz_live_status"]
+            ).get_vobiz_live_status(),
         },
         "telemetry": telemetry,
         "sim_state": sim_services,

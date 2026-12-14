@@ -194,8 +194,31 @@ async def check_overdue_approvals(
     from integrations.twilio_voice import place_oncall_alert_call
 
     cutoff = datetime.now(UTC) - timedelta(seconds=settings.approval_alert_wait_seconds)
+    now_utc = datetime.now(UTC)
     triggered = 0
     with session_factory() as db:
+        # Expire any proposals past their approval TTL so runs never stay stuck in awaiting_approval
+        expired_props = list(
+            db.execute(
+                select(RemediationProposalRow).where(
+                    RemediationProposalRow.status == "awaiting_approval",
+                    RemediationProposalRow.expires_at.is_not(None),
+                    RemediationProposalRow.expires_at <= now_utc,
+                )
+            ).scalars()
+        )
+        for ep in expired_props:
+            ep.status = "expired"
+            r_row = db.get(AgentRun, ep.run_id)
+            if r_row is not None and r_row.status == "awaiting_approval":
+                r_row.status = "escalated"
+                r_row.finished_at = now_utc
+            i_row = db.get(Incident, ep.incident_id)
+            if i_row is not None and i_row.status == "awaiting_approval":
+                i_row.status = "escalated"
+        if expired_props:
+            db.commit()
+
         waiting = list(
             db.execute(
                 select(RemediationProposalRow).where(

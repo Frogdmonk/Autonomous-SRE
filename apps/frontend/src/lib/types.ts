@@ -344,6 +344,28 @@ export interface LiveObservabilitySnapshot {
       status: string;
       active_faults: number;
     };
+    voice_alerts?: {
+      enabled: boolean;
+      dry_run: boolean;
+      from_number: string;
+      oncall_numbers: string[];
+      calls_last_hour: number;
+      max_calls_per_hour: number;
+      recent_calls: Array<{
+        alert_id: string;
+        summary: string;
+        to_number: string;
+        attempt_index: number;
+        is_backup: boolean;
+        status: string;
+        call_uuid: string | null;
+        hangup_status: string | null;
+        hangup_cause: string | null;
+        escalated_to_backup: boolean;
+        error: string | null;
+        ts: number;
+      }>;
+    };
   };
   telemetry: {
     generated_at: number;
