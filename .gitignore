@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js
+node_modules/
+apps/frontend/.next/
+apps/frontend/out/
+apps/frontend/.turbo/
+npm-debug.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Local data / volumes / models
+.models/
+models/
+data/
+volumes/
+*.db
+*.sqlite3
+
+# Evaluation temporary outputs (tracked reports live under docs/case_study/)
+evaluation/results/*.tmp
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,53 @@
+name: cpu_pressure
+description: Bounded single-thread busy loop in inventory-service driving process CPU above threshold with moderate latency and minimal errors.
+fault_steps:
+  - service: inventory-service
+    kind: cpu_burn
+    params:
+      duty_cycle: 0.92
+    duration_seconds: 120
+expected_alerts:
+  - HighCPU
+ground_truth:
+  root_cause_category: resource_exhaustion
+  culprit_service: inventory-service
+  key_signals:
+    - cpu_usage
+    - latency_p95
+effective_fixes:
+  - action_type: restart_service
+    target_service: inventory-service
+ineffective_fixes:
+  - action_type: clear_cache
+    target_service: inventory-service
+variants:
+  - variant_name: base
+    fault_steps:
+      - service: inventory-service
+        kind: cpu_burn
+        params: { duty_cycle: 0.92 }
+        duration_seconds: 120
+  - variant_name: payments_cpu_burn
+    fault_steps:
+      - service: payments-service
+        kind: cpu_burn
+        params: { duty_cycle: 0.9 }
+        duration_seconds: 120
+    ground_truth_override:
+      culprit_service: payments-service
+  - variant_name: sustained_moderate_cpu
+    fault_steps:
+      - service: inventory-service
+        kind: cpu_burn
+        params: { duty_cycle: 0.85 }
+        duration_seconds: 120
+  - variant_name: with_benign_latency
+    fault_steps:
+      - service: inventory-service
+        kind: cpu_burn
+        params: { duty_cycle: 0.92 }
+        duration_seconds: 120
+      - service: checkout-api
+        kind: latency
+        params: { delay_seconds: 0.1 }
+        duration_seconds: 90

@@ -1,0 +1,85 @@
+﻿=== Autonomous SRE Final Verification ===
+Timestamp (UTC): 2026-12-13T18:39:06Z
+--- ruff check ---
+All checks passed!
+--- ruff format --check ---
+127 files already formatted
+--- pytest ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-8.4.2, pluggy-1.7.0 -- C:\Projects\Autonomous-SRE\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\Autonomous-SRE
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, langsmith-0.16.12, asyncio-0.26.0
+asyncio: mode=Mode.AUTO, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 57 items / 1 deselected / 56 selected
+
+tests/integration/test_lifecycle_api.py::test_full_lifecycle_approve_execute_verify_postmortem PASSED [  1%]
+tests/integration/test_lifecycle_api.py::test_full_lifecycle_reject_path_never_executes_and_generates_postmortem PASSED [  3%]
+tests/integration/test_migrations.py::test_alembic_migrations_and_audit_trigger SKIPPED [  5%]
+tests/security/test_allowlist.py::test_negative_5_unknown_action_type_rejected_by_policy PASSED [  7%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[scale_service-payments-service-params0] PASSED [  8%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[scale_service-payments-service-params1] PASSED [ 10%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[restart_service-payments-service; rm -rf /-params2] PASSED [ 12%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[restart_service-unknown-service-params3] PASSED [ 14%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[rollback_deployment-payments-service-params4] PASSED [ 16%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[rollback_deployment-payments-service-params5] PASSED [ 17%]
+tests/security/test_allowlist.py::test_negative_6_malformed_or_out_of_range_params_rejected[toggle_feature_flag-payments-service-params6] PASSED [ 19%]
+tests/security/test_allowlist.py::test_unknown_hypothesis_category_escalates_with_no_action PASSED [ 21%]
+tests/security/test_allowlist.py::test_negative_8_sim_controller_without_token_returns_401 PASSED [ 23%]
+tests/security/test_allowlist.py::test_negative_12_prompt_injection_in_logs_cannot_create_tool_path PASSED [ 25%]
+tests/security/test_approval_enforcement.py::test_negative_1_execute_without_approval_refused PASSED [ 26%]
+tests/security/test_approval_enforcement.py::test_negative_2_execute_after_rejection_refused PASSED [ 28%]
+tests/security/test_approval_enforcement.py::test_negative_3_execute_after_expiry_refused PASSED [ 30%]
+tests/security/test_approval_enforcement.py::test_negative_4_replay_execution_is_idempotent PASSED [ 32%]
+tests/security/test_approval_enforcement.py::test_negative_7_approve_endpoint_without_operator_header_returns_400 PASSED [ 33%]
+tests/security/test_approval_enforcement.py::test_negative_9_mutated_params_after_approval_invalidates_approval PASSED [ 35%]
+tests/security/test_approval_enforcement.py::test_negative_10_approval_for_proposal_b_cannot_run_proposal_a PASSED [ 37%]
+tests/security/test_approval_enforcement.py::test_negative_11_audit_log_update_and_delete_blocked_by_trigger PASSED [ 39%]
+tests/unit/agents/test_groq_client.py::test_groq_client_fails_fast_without_key_or_model PASSED [ 41%]
+tests/unit/agents/test_groq_client.py::test_groq_structured_output_valid_and_repaired PASSED [ 42%]
+tests/unit/agents/test_groq_client.py::test_groq_structured_output_invalid_twice_raises PASSED [ 44%]
+tests/unit/agents/test_groq_client.py::test_groq_timeout_raises_structured_error PASSED [ 46%]
+tests/unit/agents/test_investigation_graph.py::test_validator_caps_single_source_and_rejects_history_only PASSED [ 48%]
+tests/unit/agents/test_investigation_graph.py::test_investigation_graph_happy_path_and_invalid_citation_regen PASSED [ 50%]
+tests/unit/agents/test_investigation_graph.py::test_failing_tool_becomes_gap_and_no_evidence_returns_unknown PASSED [ 51%]
+tests/unit/agents/test_investigation_graph.py::test_prompt_injection_delimited_and_run_timeout_sets_failed PASSED [ 53%]
+tests/unit/agents/test_tools_and_detector.py::test_tool_registry_rejects_invalid_calls[run_raw_promql-params0-UNKNOWN_TOOL] PASSED [ 55%]
+tests/unit/agents/test_tools_and_detector.py::test_tool_registry_rejects_invalid_calls[error_rate-params1-INVALID_TOOL_ARGS] PASSED [ 57%]
+tests/unit/agents/test_tools_and_detector.py::test_tool_registry_rejects_invalid_calls[error_rate-params2-INVALID_TOOL_ARGS] PASSED [ 58%]
+tests/unit/agents/test_tools_and_detector.py::test_tool_registry_rejects_invalid_calls[top_error_logs-params3-INVALID_TOOL_ARGS] PASSED [ 60%]
+tests/unit/agents/test_tools_and_detector.py::test_tool_registry_rejects_invalid_calls[error_rate-params4-INVALID_TOOL_ARGS] PASSED [ 62%]
+tests/unit/agents/test_tools_and_detector.py::test_detector_deduplicates_and_resolves_after_two_clear_polls PASSED [ 64%]
+tests/unit/simulations/test_services_and_controller.py::test_fault_state_auto_expires PASSED [ 66%]
+tests/unit/simulations/test_services_and_controller.py::test_internal_fault_endpoint_requires_bearer_token PASSED [ 67%]
+tests/unit/simulations/test_services_and_controller.py::test_metrics_and_structured_json_logs PASSED [ 69%]
+tests/unit/simulations/test_services_and_controller.py::test_scenarios_and_ground_truth_isolation PASSED [ 71%]
+tests/unit/simulations/test_services_and_controller.py::test_sim_controller_auth_and_no_ground_truth_in_responses PASSED [ 73%]
+tests/unit/simulations/test_telemetry_adapters.py::test_prometheus_client_queries_and_validation PASSED [ 75%]
+tests/unit/simulations/test_telemetry_adapters.py::test_loki_client_patterns_and_caps PASSED [ 76%]
+tests/unit/simulations/test_telemetry_adapters.py::test_tempo_client_slow_traces_and_timeout PASSED [ 78%]
+tests/unit/test_health.py::test_health_returns_ok PASSED                 [ 80%]
+tests/unit/test_health.py::test_ready_returns_200_with_reachable_db PASSED [ 82%]
+tests/unit/test_health.py::test_ready_returns_503_when_db_unreachable PASSED [ 83%]
+tests/unit/test_health.py::test_unified_error_shape_for_api_error PASSED [ 85%]
+tests/unit/test_memory.py::test_seed_dataset_schema_balance_and_distractors PASSED [ 87%]
+tests/unit/test_memory.py::test_probes_valid_ids_and_token_overlap_below_60_percent PASSED [ 89%]
+tests/unit/test_memory.py::test_in_memory_retrieval_and_empty_query_rejected PASSED [ 91%]
+tests/unit/test_memory.py::test_retrieval_eval_metrics_hand_computed PASSED [ 92%]
+tests/unit/test_memory.py::test_reciprocal_rank_fusion_combines_modes PASSED [ 94%]
+tests/unit/test_scoring.py::test_percentile_hand_computed PASSED         [ 96%]
+tests/unit/test_scoring.py::test_citation_validity_and_key_signal_recall PASSED [ 98%]
+tests/unit/test_scoring.py::test_score_scenario_effective_and_ineffective_fixes PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\langgraph\checkpoint\base\__init__.py:18
+  C:\Projects\Autonomous-SRE\.venv\Lib\site-packages\langgraph\checkpoint\base\__init__.py:18: LangChainPendingDeprecationWarning: The default value of `allowed_objects` will change in a future version. Pass an explicit value (e.g., allowed_objects='messages' or allowed_objects='core') to suppress this warning.
+    from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========== 55 passed, 1 skipped, 1 deselected, 1 warning in 6.89s ============
+--- security checks ---
+.env tracked: NONE (OK)
+docker.sock in compose: NONE (OK)
+NEXT_PUBLIC_ secrets: NONE (OK)

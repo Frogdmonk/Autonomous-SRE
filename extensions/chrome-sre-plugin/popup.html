@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autonomous SRE · Live Tab Monitor</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo">⚡</div>
+          <div>
+            <div class="title">Autonomous SRE</div>
+            <div class="subtitle" id="api-status">
+              <span class="dot"></span>
+              Checking local agent…
+            </div>
+          </div>
+        </div>
+        <a
+          class="dash-link"
+          href="http://127.0.0.1:3000/observability"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Live Glass Box ↗
+        </a>
+      </header>
+
+      <div class="search-wrap">
+        <input
+          id="tab-filter"
+          type="search"
+          placeholder="Filter open Chrome tabs…"
+          autocomplete="off"
+        />
+      </div>
+
+      <div id="banner" class="banner hidden"></div>
+
+      <div id="tabs-list" class="tabs-list">
+        <div class="empty">Loading open Chrome tabs…</div>
+      </div>
+
+      <footer class="footer">
+        <span id="tab-stats">0 open tabs</span>
+        <span>Injects into page MAIN world</span>
+      </footer>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

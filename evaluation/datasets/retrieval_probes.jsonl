@@ -1,0 +1,30 @@
+{"probe_id":"probe-01","query_text":"Storefront database lookups became sluggish after adding a slug filter lacking an index","relevant":[{"id":"hist-sq-01","grade":2},{"id":"hist-sq-05","grade":1}]}
+{"probe_id":"probe-02","query_text":"Inventory reservation endpoint slowed down due to repeated per-item SQL queries in traces","relevant":[{"id":"hist-sq-02","grade":2},{"id":"hist-sq-09","grade":1}]}
+{"probe_id":"probe-03","query_text":"Order endpoint tail latency jumped because PostgreSQL chose a bad join plan after bulk load","relevant":[{"id":"hist-sq-03","grade":2},{"id":"hist-sq-01","grade":1}]}
+{"probe_id":"probe-04","query_text":"Text search substring matching caused multi-second database scans and high pool pressure","relevant":[{"id":"hist-sq-04","grade":2},{"id":"hist-sq-08","grade":1}]}
+{"probe_id":"probe-05","query_text":"Merchant settlement sorting spilled to disk because a multi-column index was absent","relevant":[{"id":"hist-sq-05","grade":2},{"id":"hist-sq-03","grade":1}]}
+{"probe_id":"probe-06","query_text":"Analytics endpoint scanned entire historical table when date parameter was missing","relevant":[{"id":"hist-sq-06","grade":2},{"id":"hist-sq-11","grade":1}]}
+{"probe_id":"probe-07","query_text":"Concurrent stock reservations blocked on pessimistic row locks inside SQL transactions","relevant":[{"id":"hist-sq-07","grade":2},{"id":"hist-sq-02","grade":1}]}
+{"probe_id":"probe-08","query_text":"Disabling the SKU memory cache exposed expensive database joins on inventory reads","relevant":[{"id":"hist-sq-10","grade":2},{"id":"hist-sq-02","grade":1}]}
+{"probe_id":"probe-09","query_text":"Time-partitioned compliance queries scanned every daily table because of a text cast","relevant":[{"id":"hist-sq-11","grade":2},{"id":"hist-sq-06","grade":1}]}
+{"probe_id":"probe-10","query_text":"Payments charge requests started throwing unhandled runtime exceptions right after rollout v1.4.2","relevant":[{"id":"hist-bd-01","grade":2},{"id":"hist-bd-06","grade":1}]}
+{"probe_id":"probe-11","query_text":"Order creation returned server errors because Decimal values could not be serialized to JSON","relevant":[{"id":"hist-bd-02","grade":2},{"id":"hist-bd-10","grade":1}]}
+{"probe_id":"probe-12","query_text":"Authentication middleware threw missing configuration key errors following a fresh version push","relevant":[{"id":"hist-bd-03","grade":2},{"id":"hist-bd-09","grade":1}]}
+{"probe_id":"probe-13","query_text":"Shipping RPC responses failed protobuf decoding after a wire-incompatible release","relevant":[{"id":"hist-bd-04","grade":2},{"id":"hist-bd-11","grade":1}]}
+{"probe_id":"probe-14","query_text":"Refund API raised undefined SQL column errors because code shipped ahead of schema migration","relevant":[{"id":"hist-bd-08","grade":2},{"id":"hist-bd-05","grade":1}]}
+{"probe_id":"probe-15","query_text":"FastAPI response schema rejected null discount codes after a contract update","relevant":[{"id":"hist-bd-11","grade":2},{"id":"hist-bd-02","grade":1}]}
+{"probe_id":"probe-16","query_text":"Billing and warehouse microservices lost SQL connectivity together when TCP port 5432 stopped accepting handshakes","relevant":[{"id":"hist-db-01","grade":2},{"id":"hist-db-12","grade":1}]}
+{"probe_id":"probe-17","query_text":"PostgreSQL rejected new sessions complaining that max client connection slots were exhausted","relevant":[{"id":"hist-db-02","grade":2},{"id":"hist-db-03","grade":1}]}
+{"probe_id":"probe-18","query_text":"Write-ahead log volume ran out of disk space and halted payment writes","relevant":[{"id":"hist-db-04","grade":2},{"id":"hist-db-06","grade":1}]}
+{"probe_id":"probe-19","query_text":"Database clients failed TLS handshakes because the PostgreSQL server certificate expired","relevant":[{"id":"hist-db-05","grade":2},{"id":"hist-db-08","grade":1}]}
+{"probe_id":"probe-20","query_text":"Backend containers threw name lookup failures trying to reach the PostgreSQL endpoint address","relevant":[{"id":"hist-db-11","grade":2},{"id":"hist-db-08","grade":1}]}
+{"probe_id":"probe-21","query_text":"Inventory container hit CPU ceiling with almost no errors because a background thread spun continuously","relevant":[{"id":"hist-re-01","grade":2},{"id":"hist-re-12","grade":1}]}
+{"probe_id":"probe-22","query_text":"Exponential regular expression backtracking pegged processor utilization on search workers","relevant":[{"id":"hist-re-02","grade":2},{"id":"hist-re-09","grade":1}]}
+{"probe_id":"probe-23","query_text":"High cardinality user IDs in Prometheus labels bloated memory and CPU during scrapes","relevant":[{"id":"hist-re-07","grade":2},{"id":"hist-re-03","grade":1}]}
+{"probe_id":"probe-24","query_text":"Checkout returned 504 gateway timeouts because payments handlers froze on a deadlocked mutex","relevant":[{"id":"hist-df-01","grade":2},{"id":"hist-df-12","grade":1}]}
+{"probe_id":"probe-25","query_text":"Fraud scoring service wedged on blocking sockets causing upstream order deadlines to expire","relevant":[{"id":"hist-df-02","grade":2},{"id":"hist-df-04","grade":1}]}
+{"probe_id":"probe-26","query_text":"Product pages hit 504 timeouts because recommendation engine stalled on a global lock during reload","relevant":[{"id":"hist-df-08","grade":2},{"id":"hist-df-06","grade":1}]}
+{"probe_id":"probe-27","query_text":"Kubernetes etcd quorum split brain during multi-region cluster federation upgrade","relevant":[]}
+{"probe_id":"probe-28","query_text":"Kafka consumer group rebalance storm across forty broker partitions","relevant":[]}
+{"probe_id":"probe-29","query_text":"BGP route flap on edge CDN transit provider dropped mobile packets","relevant":[]}
+{"probe_id":"probe-30","query_text":"GPU CUDA out-of-memory error during distributed transformer fine-tuning job","relevant":[]}

@@ -1,0 +1,54 @@
+name: high_latency
+description: Slow query path injected into inventory-service causing elevated p95 latency on inventory-service and checkout-api.
+fault_steps:
+  - service: inventory-service
+    kind: latency
+    params:
+      delay_seconds: 1.6
+    duration_seconds: 240
+expected_alerts:
+  - HighLatencyP95
+ground_truth:
+  root_cause_category: slow_query
+  culprit_service: inventory-service
+  key_signals:
+    - latency_p95
+    - slow_query
+    - slow_traces
+effective_fixes:
+  - action_type: rollback_deployment
+    target_service: inventory-service
+ineffective_fixes:
+  - action_type: scale_service
+    target_service: inventory-service
+variants:
+  - variant_name: base
+    fault_steps:
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 1.6 }
+        duration_seconds: 240
+  - variant_name: severe_delay
+    fault_steps:
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 2.4 }
+        duration_seconds: 240
+  - variant_name: payments_slow_query
+    fault_steps:
+      - service: payments-service
+        kind: latency
+        params: { delay_seconds: 1.5 }
+        duration_seconds: 240
+    ground_truth_override:
+      culprit_service: payments-service
+  - variant_name: with_benign_noise
+    fault_steps:
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 1.7 }
+        duration_seconds: 240
+      - service: checkout-api
+        kind: latency
+        params: { delay_seconds: 0.1 }
+        duration_seconds: 120

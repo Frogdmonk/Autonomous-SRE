@@ -1,0 +1,19 @@
+// Grafana Alloy log shipping config (ADR-004).
+// Services push structured JSON logs over HTTP to port 3500; zero docker.sock mounts.
+
+loki.source.api "sim_services" {
+  http {
+    listen_address = "0.0.0.0"
+    listen_port    = 3500
+  }
+  labels = {
+    env = "sim",
+  }
+  forward_to = [loki.write.local_loki.receiver]
+}
+
+loki.write "local_loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

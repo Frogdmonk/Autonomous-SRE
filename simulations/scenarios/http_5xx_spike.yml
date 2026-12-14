@@ -1,0 +1,53 @@
+name: http_5xx_spike
+description: Bad deployment v1.4.2 on payments-service raising exceptions on /charge and cascading 5xx errors to checkout-api.
+fault_steps:
+  - service: payments-service
+    kind: error_rate
+    params:
+      rate: 0.65
+      version: v1.4.2
+    duration_seconds: 240
+expected_alerts:
+  - HighErrorRate
+ground_truth:
+  root_cause_category: bad_deployment
+  culprit_service: payments-service
+  key_signals:
+    - error_rate
+    - charge_exception
+    - app_info
+effective_fixes:
+  - action_type: rollback_deployment
+    target_service: payments-service
+ineffective_fixes:
+  - action_type: restart_service
+    target_service: payments-service
+variants:
+  - variant_name: base
+    fault_steps:
+      - service: payments-service
+        kind: error_rate
+        params: { rate: 0.65, version: v1.4.2 }
+        duration_seconds: 240
+  - variant_name: high_intensity
+    fault_steps:
+      - service: payments-service
+        kind: error_rate
+        params: { rate: 0.9, version: v1.4.2 }
+        duration_seconds: 240
+  - variant_name: moderate_intensity
+    fault_steps:
+      - service: payments-service
+        kind: error_rate
+        params: { rate: 0.25, version: v1.4.3 }
+        duration_seconds: 240
+  - variant_name: with_latency_noise
+    fault_steps:
+      - service: payments-service
+        kind: error_rate
+        params: { rate: 0.6, version: v1.4.2 }
+        duration_seconds: 240
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 0.2 }
+        duration_seconds: 120

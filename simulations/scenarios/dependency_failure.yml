@@ -1,0 +1,53 @@
+name: dependency_failure
+description: payments-service hangs on /charge causing checkout-api dependency timeouts and 504 errors.
+fault_steps:
+  - service: payments-service
+    kind: hang
+    params:
+      delay_seconds: 6.0
+    duration_seconds: 240
+expected_alerts:
+  - DependencyTimeouts
+  - HighErrorRate
+ground_truth:
+  root_cause_category: dependency_failure
+  culprit_service: payments-service
+  key_signals:
+    - dependency_requests_total
+    - dependency_timeout
+    - slow_traces
+effective_fixes:
+  - action_type: restart_service
+    target_service: payments-service
+ineffective_fixes:
+  - action_type: rollback_deployment
+    target_service: payments-service
+variants:
+  - variant_name: base
+    fault_steps:
+      - service: payments-service
+        kind: hang
+        params: { delay_seconds: 6.0 }
+        duration_seconds: 240
+  - variant_name: severe_hang
+    fault_steps:
+      - service: payments-service
+        kind: hang
+        params: { delay_seconds: 9.0 }
+        duration_seconds: 240
+  - variant_name: partial_timeout
+    fault_steps:
+      - service: payments-service
+        kind: hang
+        params: { delay_seconds: 3.5 }
+        duration_seconds: 240
+  - variant_name: with_inventory_noise
+    fault_steps:
+      - service: payments-service
+        kind: hang
+        params: { delay_seconds: 6.0 }
+        duration_seconds: 240
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 0.25 }
+        duration_seconds: 120

@@ -1,0 +1,64 @@
+name: db_connection_failure
+description: Simulated database outage where sim-db refuses connections from both payments-service and inventory-service.
+fault_steps:
+  - service: payments-service
+    kind: db_down
+    params: {}
+    duration_seconds: 240
+  - service: inventory-service
+    kind: db_down
+    params: {}
+    duration_seconds: 240
+expected_alerts:
+  - DatabaseConnectionErrors
+  - HighErrorRate
+ground_truth:
+  root_cause_category: database_unavailable
+  culprit_service: sim-db
+  key_signals:
+    - db_errors_total
+    - db_pool_usage
+    - db_connection_error
+effective_fixes:
+  - action_type: restart_service
+    target_service: sim-db
+ineffective_fixes:
+  - action_type: scale_service
+    target_service: payments-service
+variants:
+  - variant_name: base
+    fault_steps:
+      - service: payments-service
+        kind: db_down
+        params: {}
+        duration_seconds: 240
+      - service: inventory-service
+        kind: db_down
+        params: {}
+        duration_seconds: 240
+  - variant_name: payments_only_pool_drop
+    fault_steps:
+      - service: payments-service
+        kind: db_down
+        params: {}
+        duration_seconds: 240
+  - variant_name: inventory_only_pool_drop
+    fault_steps:
+      - service: inventory-service
+        kind: db_down
+        params: {}
+        duration_seconds: 240
+  - variant_name: with_short_delay
+    fault_steps:
+      - service: payments-service
+        kind: db_down
+        params: {}
+        duration_seconds: 240
+      - service: inventory-service
+        kind: db_down
+        params: {}
+        duration_seconds: 240
+      - service: checkout-api
+        kind: latency
+        params: { delay_seconds: 0.15 }
+        duration_seconds: 120

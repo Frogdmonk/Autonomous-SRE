@@ -1,0 +1,51 @@
+# Static topology of the simulated microservices infrastructure.
+# Used by get_service_topology tool and the remediation policy engine.
+
+services:
+  checkout-api:
+    port: 8101
+    role: edge-api
+    dependencies:
+      - payments-service
+      - inventory-service
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - strict_timeout_mode
+      - fallback_pricing
+
+  payments-service:
+    port: 8102
+    role: core-service
+    dependencies:
+      - sim-db
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - idempotent_charge_retry
+      - async_receipts
+
+  inventory-service:
+    port: 8103
+    role: core-service
+    dependencies:
+      - sim-db
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - enable_inventory_cache
+      - query_plan_hint
+
+  sim-db:
+    port: 5432
+    role: database
+    dependencies: []
+    default_version: "pg16"
+    previous_versions: []
+    feature_flags: []

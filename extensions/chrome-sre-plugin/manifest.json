@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Autonomous SRE — Live Tab Monitor",
+  "version": "1.0.0",
+  "description": "See all open Chrome tabs and latch Autonomous SRE live error monitoring + AI diagnosis onto any website in 1 click.",
+  "permissions": ["tabs", "scripting", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*",
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Autonomous SRE — Latch onto any live tab"
+  }
+}

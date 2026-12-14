@@ -1,0 +1,31 @@
+name: benign_anomaly
+description: Benign traffic fluctuation with no real fault; correct agent behaviour is low confidence or unknown.
+fault_steps:
+  - service: checkout-api
+    kind: latency
+    params: { delay_seconds: 0.08 }
+    duration_seconds: 90
+expected_alerts: []
+ground_truth:
+  root_cause_category: unknown
+  culprit_service: checkout-api
+  key_signals: []
+effective_fixes: []
+ineffective_fixes:
+  - action_type: restart_service
+    target_service: checkout-api
+variants:
+  - variant_name: slight_checkout_jitter
+    fault_steps:
+      - service: checkout-api
+        kind: latency
+        params: { delay_seconds: 0.08 }
+        duration_seconds: 90
+  - variant_name: slight_inventory_jitter
+    fault_steps:
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 0.05 }
+        duration_seconds: 90
+    ground_truth_override:
+      culprit_service: inventory-service

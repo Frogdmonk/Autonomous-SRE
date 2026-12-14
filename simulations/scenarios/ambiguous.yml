@@ -1,0 +1,65 @@
+name: ambiguous_overlap
+description: Ambiguous multi-signal scenarios with overlapping faults for honest evaluation.
+fault_steps:
+  - service: inventory-service
+    kind: latency
+    params: { delay_seconds: 1.4 }
+    duration_seconds: 180
+  - service: inventory-service
+    kind: cpu_burn
+    params: { duty_cycle: 0.85 }
+    duration_seconds: 120
+expected_alerts:
+  - HighLatencyP95
+  - HighCPU
+ground_truth:
+  root_cause_category: slow_query
+  culprit_service: inventory-service
+  key_signals:
+    - latency_p95
+    - cpu_usage
+effective_fixes:
+  - action_type: rollback_deployment
+    target_service: inventory-service
+  - action_type: restart_service
+    target_service: inventory-service
+ineffective_fixes:
+  - action_type: clear_cache
+    target_service: inventory-service
+variants:
+  - variant_name: latency_plus_cpu
+    fault_steps:
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 1.4 }
+        duration_seconds: 180
+      - service: inventory-service
+        kind: cpu_burn
+        params: { duty_cycle: 0.85 }
+        duration_seconds: 120
+  - variant_name: deploy_plus_hang
+    fault_steps:
+      - service: payments-service
+        kind: error_rate
+        params: { rate: 0.35, version: v1.4.2 }
+        duration_seconds: 180
+      - service: payments-service
+        kind: hang
+        params: { delay_seconds: 4.0 }
+        duration_seconds: 180
+    ground_truth_override:
+      root_cause_category: bad_deployment
+      culprit_service: payments-service
+  - variant_name: db_plus_latency
+    fault_steps:
+      - service: payments-service
+        kind: db_down
+        params: {}
+        duration_seconds: 180
+      - service: inventory-service
+        kind: latency
+        params: { delay_seconds: 1.3 }
+        duration_seconds: 180
+    ground_truth_override:
+      root_cause_category: database_unavailable
+      culprit_service: sim-db

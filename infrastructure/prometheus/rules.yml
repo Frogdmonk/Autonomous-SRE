@@ -1,0 +1,60 @@
+groups:
+  - name: simulated-sre-alerts
+    interval: 5s
+    rules:
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, service) (rate(http_request_duration_seconds_bucket[1m]))
+          ) > 1.0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High p95 latency on {{ $labels.service }}"
+          description: "95th percentile HTTP latency exceeded 1.0s over 1m on {{ $labels.service }}."
+
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+            /
+            clamp_min(sum by (service) (rate(http_requests_total[1m])), 0.001)
+          ) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx error rate on {{ $labels.service }}"
+          description: "5xx error ratio exceeded 5% over 1m on {{ $labels.service }}."
+
+      - alert: DatabaseConnectionErrors
+        expr: |
+          sum by (service) (increase(db_errors_total{type="connection"}[1m])) > 5
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database connection errors on {{ $labels.service }}"
+          description: "More than 5 database connection errors occurred in 1m on {{ $labels.service }}."
+
+      - alert: HighCPU
+        expr: |
+          rate(process_cpu_seconds_total[1m]) > 0.8
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High process CPU usage on {{ $labels.service }}"
+          description: "Process CPU rate exceeded 0.8 cores over 1m on {{ $labels.service }}."
+
+      - alert: DependencyTimeouts
+        expr: |
+          sum by (service, target) (rate(dependency_requests_total{outcome="timeout"}[1m])) > 0.5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dependency timeouts from {{ $labels.service }} to {{ $labels.target }}"
+          description: "Timeout rate exceeded 0.5 req/s over 1m calling {{ $labels.target }}."

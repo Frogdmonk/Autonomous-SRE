@@ -1,0 +1,485 @@
+{
+  "metadata": {
+    "timestamp_utc": "2026-12-13T20:05:37.612302+00:00",
+    "commit_sha": "uncommitted",
+    "backend": "in-memory-fastembed",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "corpus_size": 60,
+    "probe_count": 30,
+    "graded_probes": 26,
+    "negative_probes": 4
+  },
+  "results": {
+    "k": 5,
+    "min_semantic_score": 0.69,
+    "modes": {
+      "semantic": {
+        "recall_at_5": 0.6731,
+        "mrr": 0.8763,
+        "ndcg_at_5": 0.7905,
+        "graded_n": 26,
+        "no_relevant_fp_rate": 0.0,
+        "no_relevant_n": 4,
+        "fp_threshold": 0.72
+      },
+      "keyword": {
+        "recall_at_5": 0.6731,
+        "mrr": 0.9038,
+        "ndcg_at_5": 0.8068,
+        "graded_n": 26,
+        "no_relevant_fp_rate": 1.0,
+        "no_relevant_n": 4,
+        "fp_threshold": 1.5
+      },
+      "hybrid": {
+        "recall_at_5": 0.75,
+        "mrr": 0.9212,
+        "ndcg_at_5": 0.8446,
+        "graded_n": 26,
+        "no_relevant_fp_rate": 0.0,
+        "no_relevant_n": 4,
+        "fp_threshold": 0.025
+      }
+    },
+    "recommended_mode": "hybrid",
+    "per_probe_hybrid": [
+      {
+        "probe_id": "probe-01",
+        "expected": [
+          "hist-sq-01",
+          "hist-sq-05"
+        ],
+        "top_5": [
+          "hist-sq-01",
+          "hist-sq-06",
+          "hist-sq-08",
+          "hist-sq-10",
+          "hist-sq-05"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9328
+      },
+      {
+        "probe_id": "probe-02",
+        "expected": [
+          "hist-sq-02",
+          "hist-sq-09"
+        ],
+        "top_5": [
+          "hist-sq-07",
+          "hist-sq-10",
+          "hist-re-12",
+          "hist-sq-03",
+          "hist-sq-02"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 0.2,
+        "ndcg_at_5": 0.3196
+      },
+      {
+        "probe_id": "probe-03",
+        "expected": [
+          "hist-sq-03",
+          "hist-sq-01"
+        ],
+        "top_5": [
+          "hist-sq-03",
+          "hist-sq-10",
+          "hist-sq-01",
+          "hist-db-01",
+          "hist-db-04"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9639
+      },
+      {
+        "probe_id": "probe-04",
+        "expected": [
+          "hist-sq-04",
+          "hist-sq-08"
+        ],
+        "top_5": [
+          "hist-sq-04",
+          "hist-re-02",
+          "hist-sq-11",
+          "hist-sq-01",
+          "hist-sq-03"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-05",
+        "expected": [
+          "hist-sq-05",
+          "hist-sq-03"
+        ],
+        "top_5": [
+          "hist-sq-05",
+          "hist-sq-03",
+          "hist-sq-01",
+          "hist-sq-10",
+          "hist-db-04"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      {
+        "probe_id": "probe-06",
+        "expected": [
+          "hist-sq-06",
+          "hist-sq-11"
+        ],
+        "top_5": [
+          "hist-sq-06",
+          "hist-sq-03",
+          "hist-sq-01",
+          "hist-sq-11",
+          "hist-sq-12"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9448
+      },
+      {
+        "probe_id": "probe-07",
+        "expected": [
+          "hist-sq-07",
+          "hist-sq-02"
+        ],
+        "top_5": [
+          "hist-sq-07",
+          "hist-df-06",
+          "hist-df-10",
+          "hist-sq-03",
+          "hist-db-10"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-08",
+        "expected": [
+          "hist-sq-10",
+          "hist-sq-02"
+        ],
+        "top_5": [
+          "hist-sq-10",
+          "hist-re-03",
+          "hist-sq-07",
+          "hist-sq-03",
+          "hist-re-12"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-09",
+        "expected": [
+          "hist-sq-11",
+          "hist-sq-06"
+        ],
+        "top_5": [
+          "hist-sq-11",
+          "hist-sq-05",
+          "hist-sq-03",
+          "hist-sq-12",
+          "hist-bd-07"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-10",
+        "expected": [
+          "hist-bd-01",
+          "hist-bd-06"
+        ],
+        "top_5": [
+          "hist-bd-01",
+          "hist-df-01",
+          "hist-bd-09",
+          "hist-df-07",
+          "hist-db-12"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-11",
+        "expected": [
+          "hist-bd-02",
+          "hist-bd-10"
+        ],
+        "top_5": [
+          "hist-bd-02",
+          "hist-bd-11",
+          "hist-bd-09",
+          "hist-sq-12",
+          "hist-bd-10"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9328
+      },
+      {
+        "probe_id": "probe-12",
+        "expected": [
+          "hist-bd-03",
+          "hist-bd-09"
+        ],
+        "top_5": [
+          "hist-bd-03",
+          "hist-bd-09",
+          "hist-bd-05"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      {
+        "probe_id": "probe-13",
+        "expected": [
+          "hist-bd-04",
+          "hist-bd-11"
+        ],
+        "top_5": [
+          "hist-bd-04",
+          "hist-df-07",
+          "hist-df-09",
+          "hist-bd-11",
+          "hist-db-11"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9448
+      },
+      {
+        "probe_id": "probe-14",
+        "expected": [
+          "hist-bd-08",
+          "hist-bd-05"
+        ],
+        "top_5": [
+          "hist-bd-08",
+          "hist-bd-11",
+          "hist-bd-05",
+          "hist-sq-08",
+          "hist-bd-12"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9639
+      },
+      {
+        "probe_id": "probe-15",
+        "expected": [
+          "hist-bd-11",
+          "hist-bd-02"
+        ],
+        "top_5": [
+          "hist-bd-11",
+          "hist-bd-01",
+          "hist-bd-06",
+          "hist-bd-12",
+          "hist-df-12"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-16",
+        "expected": [
+          "hist-db-01",
+          "hist-db-12"
+        ],
+        "top_5": [
+          "hist-bd-05",
+          "hist-db-03",
+          "hist-db-08",
+          "hist-db-01",
+          "hist-db-02"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 0.25,
+        "ndcg_at_5": 0.3558
+      },
+      {
+        "probe_id": "probe-17",
+        "expected": [
+          "hist-db-02",
+          "hist-db-03"
+        ],
+        "top_5": [
+          "hist-db-02",
+          "hist-db-09",
+          "hist-db-01",
+          "hist-db-05",
+          "hist-db-06"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-18",
+        "expected": [
+          "hist-db-04",
+          "hist-db-06"
+        ],
+        "top_5": [
+          "hist-db-04",
+          "hist-df-07",
+          "hist-sq-03",
+          "hist-re-10",
+          "hist-re-12"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-19",
+        "expected": [
+          "hist-db-05",
+          "hist-db-08"
+        ],
+        "top_5": [
+          "hist-db-05",
+          "hist-db-02",
+          "hist-db-09",
+          "hist-db-06",
+          "hist-db-11"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-20",
+        "expected": [
+          "hist-db-11",
+          "hist-db-08"
+        ],
+        "top_5": [
+          "hist-db-09",
+          "hist-db-11",
+          "hist-sq-01",
+          "hist-sq-08",
+          "hist-db-02"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 0.5,
+        "ndcg_at_5": 0.5213
+      },
+      {
+        "probe_id": "probe-21",
+        "expected": [
+          "hist-re-01",
+          "hist-re-12"
+        ],
+        "top_5": [
+          "hist-re-01",
+          "hist-re-05",
+          "hist-re-12",
+          "hist-re-11",
+          "hist-re-10"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9639
+      },
+      {
+        "probe_id": "probe-22",
+        "expected": [
+          "hist-re-02",
+          "hist-re-09"
+        ],
+        "top_5": [
+          "hist-re-02",
+          "hist-sq-04"
+        ],
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.8262
+      },
+      {
+        "probe_id": "probe-23",
+        "expected": [
+          "hist-re-07",
+          "hist-re-03"
+        ],
+        "top_5": [
+          "hist-re-07",
+          "hist-sq-12",
+          "hist-db-09",
+          "hist-re-03",
+          "hist-re-12"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9448
+      },
+      {
+        "probe_id": "probe-24",
+        "expected": [
+          "hist-df-01",
+          "hist-df-12"
+        ],
+        "top_5": [
+          "hist-df-01",
+          "hist-db-12",
+          "hist-df-10",
+          "hist-df-12",
+          "hist-df-11"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9448
+      },
+      {
+        "probe_id": "probe-25",
+        "expected": [
+          "hist-df-02",
+          "hist-df-04"
+        ],
+        "top_5": [
+          "hist-df-02",
+          "hist-df-06",
+          "hist-df-04",
+          "hist-sq-03",
+          "hist-df-03"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.9639
+      },
+      {
+        "probe_id": "probe-26",
+        "expected": [
+          "hist-df-08",
+          "hist-df-06"
+        ],
+        "top_5": [
+          "hist-df-08",
+          "hist-df-06",
+          "hist-df-10",
+          "hist-df-03",
+          "hist-df-01"
+        ],
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    ]
+  }
+}

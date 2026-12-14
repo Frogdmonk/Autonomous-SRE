@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: sre-dashboards
+    orgId: 1
+    folder: Autonomous SRE
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

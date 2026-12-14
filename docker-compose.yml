@@ -1,0 +1,334 @@
+services:
+  platform-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-locally}
+      POSTGRES_DB: ${POSTGRES_DB:-sre}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - platform-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sre} -d ${POSTGRES_DB:-sre}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sre}:${POSTGRES_PASSWORD:-change-me-locally}@platform-db:5432/${POSTGRES_DB:-sre}
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+      SIM_CONTROLLER_URL: http://sim-controller:8110
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - embedding-models:/models
+    depends_on:
+      platform-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  sim-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${SIM_DB_USER:-sim}
+      POSTGRES_PASSWORD: ${SIM_DB_PASSWORD:-change-me-locally}
+      POSTGRES_DB: ${SIM_DB_NAME:-sim}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - sim-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SIM_DB_USER:-sim} -d ${SIM_DB_NAME:-sim}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  payments-service:
+    build:
+      context: .
+      dockerfile: simulations/services/payments_service/Dockerfile
+    environment:
+      SIM_DB_URL: postgresql+psycopg://${SIM_DB_USER:-sim}:${SIM_DB_PASSWORD:-change-me-locally}@sim-db:5432/${SIM_DB_NAME:-sim}
+      SIM_CONTROLLER_TOKEN: ${SIM_CONTROLLER_TOKEN:-change-me-locally}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4317
+      LOKI_PUSH_URL: http://alloy:3500/loki/api/v1/push
+    ports:
+      - "127.0.0.1:8102:8102"
+    depends_on:
+      sim-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8102/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: simulations/services/inventory_service/Dockerfile
+    environment:
+      SIM_DB_URL: postgresql+psycopg://${SIM_DB_USER:-sim}:${SIM_DB_PASSWORD:-change-me-locally}@sim-db:5432/${SIM_DB_NAME:-sim}
+      SIM_CONTROLLER_TOKEN: ${SIM_CONTROLLER_TOKEN:-change-me-locally}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4317
+      LOKI_PUSH_URL: http://alloy:3500/loki/api/v1/push
+    ports:
+      - "127.0.0.1:8103:8103"
+    depends_on:
+      sim-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8103/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  checkout-api:
+    build:
+      context: .
+      dockerfile: simulations/services/checkout_api/Dockerfile
+    environment:
+      PAYMENTS_SERVICE_URL: http://payments-service:8102
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+      SIM_CONTROLLER_TOKEN: ${SIM_CONTROLLER_TOKEN:-change-me-locally}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4317
+      LOKI_PUSH_URL: http://alloy:3500/loki/api/v1/push
+    ports:
+      - "127.0.0.1:8101:8101"
+    depends_on:
+      payments-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8101/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  sim-controller:
+    build:
+      context: .
+      dockerfile: simulations/controller/Dockerfile
+    environment:
+      SIM_CONTROLLER_TOKEN: ${SIM_CONTROLLER_TOKEN:-change-me-locally}
+      CHECKOUT_API_URL: http://checkout-api:8101
+      PAYMENTS_SERVICE_URL: http://payments-service:8102
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+    ports:
+      - "127.0.0.1:8110:8110"
+    depends_on:
+      checkout-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8110/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  loadgen:
+    build:
+      context: .
+      dockerfile: simulations/loadgen/Dockerfile
+    environment:
+      CHECKOUT_API_URL: http://checkout-api:8101
+      LOADGEN_RPS: ${LOADGEN_RPS:-10}
+    depends_on:
+      checkout-api:
+        condition: service_healthy
+    networks:
+      - app-net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=24h
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  loki:
+    image: grafana/loki:3.2.1
+    command: ["-config.file=/etc/loki/loki-config.yml"]
+    volumes:
+      - ./infrastructure/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks:
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
+    ports:
+      - "127.0.0.1:12345:12345"
+      - "127.0.0.1:3500:3500"
+    depends_on:
+      - loki
+    networks:
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo/tempo-config.yml"]
+    volumes:
+      - ./infrastructure/tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4317:4317"
+    networks:
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-locally}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infrastructure/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infrastructure/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks:
+      - obs-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    environment:
+      API_BASE_URL: http://api:8000
+      API_DEV_TOKEN: ${API_DEV_TOKEN:-change-me-locally}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - app-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+networks:
+  app-net:
+    driver: bridge
+  obs-net:
+    driver: bridge
+
+volumes:
+  platform-db-data:
+  sim-db-data:
+  embedding-models:
+  prometheus-data:
+  loki-data:
+  tempo-data:
+  grafana-data:
