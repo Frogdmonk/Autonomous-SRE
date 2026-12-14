@@ -183,13 +183,21 @@ async def execute_approved_proposal(
 
     active_backend: RemediationBackend = backend or SimControllerBackend(sim_client)
 
-    # Capture previous state before executing
+    # Capture previous working state before executing any fix
     previous_state: dict[str, Any] = {}
     try:
         full_state = await asyncio.wait_for(active_backend.get_state(), timeout=timeout_seconds)
-        previous_state = dict(full_state.get("services", {}).get(proposal.target_service, {}))
+        svc_snapshot = dict(full_state.get("services", {}).get(proposal.target_service, {}))
+        previous_state = {
+            "service": proposal.target_service,
+            "captured_at": datetime.now(UTC).isoformat(),
+            **svc_snapshot,
+        }
     except Exception:
-        previous_state = {}
+        previous_state = {
+            "service": proposal.target_service,
+            "captured_at": datetime.now(UTC).isoformat(),
+        }
 
     execution = ExecutionRow(
         proposal_id=proposal.id,
@@ -297,3 +305,135 @@ async def _dispatch_action(
             "state": state.get("services", {}).get(target_service, {}),
         }
     raise ExecutionRefusedError("UNKNOWN_ACTION", f"Unsupported action_type: {action_type}")
+
+
+async def rollback_execution(
+    db: Session,
+    *,
+    execution_id: uuid.UUID,
+    sim_client: SimControllerClient,
+    actor: str = "remediation-rollback",
+    actor_type: str = "system",
+    reason: str = "",
+    timeout_seconds: float = 10.0,
+    backend: RemediationBackend | None = None,
+) -> ExecutionRow:
+    """Undo a previously executed fix by restoring the saved pre-execution working state."""
+    execution = db.get(ExecutionRow, execution_id)
+    if execution is None:
+        raise ExecutionRefusedError("EXECUTION_NOT_FOUND", f"Execution {execution_id} not found")
+
+    proposal = db.get(RemediationProposalRow, execution.proposal_id)
+    if proposal is None:
+        raise ExecutionRefusedError(
+            "PROPOSAL_NOT_FOUND", f"Proposal {execution.proposal_id} not found"
+        )
+
+    if execution.rollback_status == "succeeded":
+        return execution
+
+    active_backend: RemediationBackend = backend or SimControllerBackend(sim_client)
+    prev = dict(execution.previous_state or {})
+    target_service = proposal.target_service
+    params = dict(proposal.params or {})
+
+    execution.rollback_status = "pending"
+    db.commit()
+
+    restored_actions: list[dict[str, Any]] = []
+    try:
+        if proposal.action_type == "rollback_deployment" and prev.get("version"):
+            res = await asyncio.wait_for(
+                active_backend.rollback_deployment(target_service, str(prev["version"])),
+                timeout=timeout_seconds,
+            )
+            restored_actions.append({"action": "restore_version", "version": prev["version"], "res": res})
+        elif proposal.action_type == "scale_service" and prev.get("replicas") is not None:
+            res = await asyncio.wait_for(
+                active_backend.scale_service(target_service, int(prev["replicas"])),
+                timeout=timeout_seconds,
+            )
+            restored_actions.append(
+                {"action": "restore_replicas", "replicas": int(prev["replicas"]), "res": res}
+            )
+        elif proposal.action_type == "toggle_feature_flag" and params.get("flag"):
+            flag = str(params["flag"])
+            prev_flags = dict(prev.get("feature_flags") or {})
+            prev_enabled = bool(prev_flags.get(flag, not bool(params.get("enabled", True))))
+            res = await asyncio.wait_for(
+                active_backend.toggle_feature_flag(target_service, flag, prev_enabled),
+                timeout=timeout_seconds,
+            )
+            restored_actions.append(
+                {"action": "restore_feature_flag", "flag": flag, "enabled": prev_enabled, "res": res}
+            )
+        else:
+            # For restart_service / clear_cache, restore any recorded version/replicas or verify state
+            if prev.get("version"):
+                res = await asyncio.wait_for(
+                    active_backend.rollback_deployment(target_service, str(prev["version"])),
+                    timeout=timeout_seconds,
+                )
+                restored_actions.append(
+                    {"action": "restore_version", "version": prev["version"], "res": res}
+                )
+            if prev.get("replicas") is not None:
+                res = await asyncio.wait_for(
+                    active_backend.scale_service(target_service, int(prev["replicas"])),
+                    timeout=timeout_seconds,
+                )
+                restored_actions.append(
+                    {"action": "restore_replicas", "replicas": int(prev["replicas"]), "res": res}
+                )
+            if not restored_actions:
+                snap = await asyncio.wait_for(active_backend.get_state(), timeout=timeout_seconds)
+                restored_actions.append(
+                    {
+                        "action": "state_verified",
+                        "current": snap.get("services", {}).get(target_service, {}),
+                    }
+                )
+
+        execution.rollback_status = "succeeded"
+        execution.rollback_result = {
+            "reason": reason or "Restored pre-remediation working state",
+            "previous_state": prev,
+            "restored_actions": restored_actions,
+        }
+        execution.rolled_back_at = datetime.now(UTC)
+        proposal.status = "rolled_back"
+        write_audit(
+            db,
+            event="execution.rolled_back",
+            actor=actor,
+            actor_type=actor_type,
+            incident_id=proposal.incident_id,
+            run_id=proposal.run_id,
+            payload={
+                "execution_id": str(execution.id),
+                "proposal_id": str(proposal.id),
+                "reason": reason,
+                "restored_actions": restored_actions,
+            },
+        )
+    except Exception as exc:
+        execution.rollback_status = "failed"
+        execution.rollback_result = {"error": str(exc), "reason": reason, "previous_state": prev}
+        execution.rolled_back_at = datetime.now(UTC)
+        write_audit(
+            db,
+            event="execution.rollback_failed",
+            actor=actor,
+            actor_type=actor_type,
+            incident_id=proposal.incident_id,
+            run_id=proposal.run_id,
+            payload={
+                "execution_id": str(execution.id),
+                "proposal_id": str(proposal.id),
+                "error": str(exc),
+            },
+        )
+
+    db.commit()
+    db.refresh(execution)
+    return execution

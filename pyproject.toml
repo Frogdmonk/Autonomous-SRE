@@ -35,6 +35,7 @@ dependencies = [
     "langchain-google-genai>=2.0.0,<3.0.0",
     "langfuse>=2.55.0,<3.0.0",
     "fastembed>=0.4.2,<1.0.0",
+    "twilio>=9.0.0,<10.0.0",
 ]
 
 [dependency-groups]
@@ -48,6 +49,7 @@ dev = [
 packages = [
     "apps",
     "agents",
+    "alerting",
     "workflows",
     "integrations",
     "memory",

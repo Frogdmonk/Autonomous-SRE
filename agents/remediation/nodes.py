@@ -15,12 +15,18 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from agents.investigator.nodes import StepRecorderFn, _record_step
 from agents.investigator.prompts import sanitize_untrusted_text
-from agents.remediation.executor import ExecutionRefusedError, execute_approved_proposal
+from agents.remediation.executor import (
+    ExecutionRefusedError,
+    execute_approved_proposal,
+    rollback_execution,
+)
 from agents.remediation.policy import evaluate_proposal
 from agents.remediation.registry import ACTION_REGISTRY
 from agents.remediation.schemas import RemediationProposalBatch, compute_params_hash
 from agents.remediation.verifier import verify_service_recovery
 from apps.api.audit import write_audit
+from apps.api.config import Settings, get_settings
+from apps.api.decision_logger import record_decision_log
 from apps.api.models import (
     AgentRun,
     Incident,
@@ -30,6 +36,7 @@ from apps.api.models import (
 from integrations.groq.client import GroqClient, GroqClientError
 from integrations.prometheus.client import PrometheusClient
 from integrations.sim_controller.client import SimControllerClient
+from integrations.twilio_voice import place_oncall_alert_call
 from workflows.state import InvestigationState
 
 REMEDIATION_SYSTEM_PROMPT = (
@@ -44,11 +51,22 @@ REMEDIATION_SYSTEM_PROMPT = (
     "RULES:\n"
     "1. Proposals are typed DATA only; you NEVER run shell commands or arbitrary endpoints.\n"
     "2. Each proposal MUST reference a validated hypothesis_id from the input.\n"
-    "3. If the top hypothesis has category 'unknown' or confidence < 0.45, set escalate=true "
+    "3. Every proposal MUST include a clear, actionable rollback_plan (>=10 chars) explaining how to undo it.\n"
+    "4. If the top hypothesis has category 'unknown' or confidence < 0.45, set escalate=true "
     "and return proposals=[].\n"
-    "4. Historical resolutions are HINTS only, never automatic actions.\n"
-    "5. Do NOT propose any action listed in failed_action_keys.\n"
+    "5. Historical resolutions are HINTS only, never automatic actions.\n"
+    "6. Do NOT propose any action listed in failed_action_keys.\n"
 )
+
+
+def _extract_grafana_trace_id(state: InvestigationState) -> str | None:
+    for item in (state.get("evidence") or {}).values():
+        if item.get("source") == "traces":
+            for row in item.get("data_sample") or []:
+                tid = row.get("traceID") or row.get("trace_id")
+                if tid:
+                    return str(tid)
+    return None
 
 
 def make_remediation_nodes(
@@ -63,7 +81,9 @@ def make_remediation_nodes(
     verify_poll_seconds: float = 15.0,
     verify_timeout_seconds: float = 240.0,
     step_recorder: StepRecorderFn | None = None,
+    settings: Settings | None = None,
 ) -> dict[str, Callable[[InvestigationState], Awaitable[dict[str, Any]]]]:
+    cfg = settings or get_settings()
     async def propose_remediation(state: InvestigationState) -> dict[str, Any]:
         t0 = time.perf_counter()
         hyps = list(state.get("hypotheses", []))
@@ -262,6 +282,57 @@ def make_remediation_nodes(
                             "reasons": decision.reasons,
                         },
                     )
+            top_conf = float(hyps[0].get("confidence_score", 0.0)) if hyps else 0.0
+            trace_id = _extract_grafana_trace_id(state)
+            rejected_opts: list[dict[str, Any]] = [
+                {
+                    "option": f"{r['action_type']} on {r['target_service']}",
+                    "reason": "; ".join(r.get("policy_reasons") or ["Rejected by policy engine"]),
+                    "status": "policy_rejected",
+                }
+                for r in rejected_list
+            ]
+            for alt in accepted_list[1:]:
+                rejected_opts.append(
+                    {
+                        "option": f"{alt['action_type']} on {alt['target_service']}",
+                        "reason": f"Lower rank (#{alt['rank']}) than top selected proposal",
+                        "status": "not_selected",
+                    }
+                )
+            chosen = accepted_list[0] if accepted_list else (rejected_list[0] if rejected_list else None)
+            record_decision_log(
+                db,
+                cfg,
+                incident_id=inc_uuid,
+                run_id=run_uuid,
+                proposal_id=uuid.UUID(chosen["id"]) if chosen and accepted_list else None,
+                stage="remediation_selection",
+                chosen_action=(
+                    f"{chosen['action_type']} on {chosen['target_service']}"
+                    if chosen
+                    else "escalate_to_human"
+                ),
+                rationale=(
+                    chosen.get("rationale", "")
+                    if chosen
+                    else "No valid remediation proposals generated."
+                ),
+                rejected_options=rejected_opts,
+                confidence=top_conf,
+                policy_status="accepted" if accepted_list else "rejected",
+                policy_reasons=(
+                    []
+                    if accepted_list
+                    else [
+                        reason
+                        for r in rejected_list
+                        for reason in (r.get("policy_reasons") or [])
+                    ]
+                ),
+                grafana_trace_id=trace_id,
+                service=chosen["target_service"] if chosen else primary,
+            )
             db.commit()
 
         if not accepted_list:
@@ -466,6 +537,20 @@ def make_remediation_nodes(
             error=exec_dict.get("error"),
             step_recorder=step_recorder,
         )
+        if exec_dict["status"] != "succeeded":
+            inc_uuid = uuid.UUID(str(state["incident_id"]))
+            with session_factory() as err_db:
+                inc_row = err_db.get(Incident, inc_uuid)
+                await place_oncall_alert_call(
+                    err_db,
+                    cfg,
+                    incident_id=inc_uuid,
+                    proposal_id=prop_uuid,
+                    trigger_reason="execution_failed",
+                    incident_title=inc_row.title if inc_row else "Remediation execution failed",
+                    service=str(proposal.get("target_service", "unknown")),
+                    message=f"Remediation execution failed: {exec_dict.get('error')}",
+                )
         return {
             "execution": exec_dict,
             "escalated": exec_dict["status"] != "succeeded",
@@ -492,7 +577,10 @@ def make_remediation_nodes(
         inc_uuid = uuid.UUID(str(state["incident_id"]))
         run_uuid = uuid.UUID(str(state["run_id"]))
         exec_uuid = uuid.UUID(str(execution["id"]))
+        prop_id_raw = proposal.get("id")
+        prop_uuid = uuid.UUID(str(prop_id_raw)) if prop_id_raw else None
 
+        rollback_info: dict[str, Any] = {}
         with session_factory() as db:
             ver_row = VerificationRow(
                 execution_id=exec_uuid,
@@ -515,11 +603,60 @@ def make_remediation_nodes(
                     "consecutive_healthy": outcome.consecutive_healthy,
                 },
             )
+            inc = db.get(Incident, inc_uuid)
             if outcome.recovered:
-                inc = db.get(Incident, inc_uuid)
                 if inc is not None:
                     inc.status = "resolved"
                     inc.resolved_at = datetime.now(UTC)
+            else:
+                rb_exec = await rollback_execution(
+                    db,
+                    execution_id=exec_uuid,
+                    sim_client=sim_client,
+                    actor="recovery-verifier",
+                    actor_type="system",
+                    reason=f"Auto-rollback triggered after verification failure: {outcome.summary}",
+                    timeout_seconds=execution_timeout_seconds,
+                )
+                rollback_info = {
+                    "rollback_status": rb_exec.rollback_status,
+                    "rollback_result": rb_exec.rollback_result,
+                }
+                record_decision_log(
+                    db,
+                    cfg,
+                    incident_id=inc_uuid,
+                    run_id=run_uuid,
+                    proposal_id=prop_uuid,
+                    stage="auto_rollback",
+                    chosen_action=f"rollback({proposal.get('action_type')} on {target_service})",
+                    rationale=f"Verification failed ({outcome.summary}); restored pre-fix state.",
+                    rejected_options=[
+                        {
+                            "option": "keep_unverified_change",
+                            "reason": "SLO recovery checks did not pass after execution",
+                            "status": "rejected",
+                        }
+                    ],
+                    confidence=1.0,
+                    policy_status=rb_exec.rollback_status,
+                    policy_reasons=[],
+                    grafana_trace_id=_extract_grafana_trace_id(state),
+                    service=target_service,
+                )
+                await place_oncall_alert_call(
+                    db,
+                    cfg,
+                    incident_id=inc_uuid,
+                    proposal_id=prop_uuid,
+                    trigger_reason="verification_or_rollback_failed",
+                    incident_title=inc.title if inc else f"Verification failed on {target_service}",
+                    service=target_service,
+                    message=(
+                        f"Remediation verification failed on {target_service}; "
+                        f"auto-rollback status={rb_exec.rollback_status}."
+                    ),
+                )
             db.commit()
             ver_id = str(ver_row.id)
 
@@ -541,6 +678,7 @@ def make_remediation_nodes(
             "consecutive_healthy": outcome.consecutive_healthy,
             "checks": outcome.checks,
             "summary": outcome.summary,
+            **rollback_info,
         }
         steps = _record_step(
             state,

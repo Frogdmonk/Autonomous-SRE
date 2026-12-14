@@ -185,6 +185,45 @@ async def process_one_job(
     return True
 
 
+async def check_overdue_approvals(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+) -> int:
+    """Place a Twilio alert call for proposals waiting too long for human approval."""
+    from apps.api.models import Incident, RemediationProposalRow
+    from integrations.twilio_voice import place_oncall_alert_call
+
+    cutoff = datetime.now(UTC) - timedelta(seconds=settings.approval_alert_wait_seconds)
+    triggered = 0
+    with session_factory() as db:
+        waiting = list(
+            db.execute(
+                select(RemediationProposalRow).where(
+                    RemediationProposalRow.status == "awaiting_approval",
+                    RemediationProposalRow.created_at <= cutoff,
+                )
+            ).scalars()
+        )
+        for prop in waiting:
+            inc = db.get(Incident, prop.incident_id)
+            row = await place_oncall_alert_call(
+                db,
+                settings,
+                incident_id=prop.incident_id,
+                proposal_id=prop.id,
+                trigger_reason="approval_timeout",
+                incident_title=inc.title if inc else f"Approval pending on {prop.target_service}",
+                service=prop.target_service,
+                message=(
+                    f"Remediation {prop.action_type} on {prop.target_service} "
+                    f"has been waiting for approval."
+                ),
+            )
+            if row.status == "initiated":
+                triggered += 1
+    return triggered
+
+
 async def run_job_worker_loop(
     settings: Settings,
     session_factory: sessionmaker[Session],
@@ -198,6 +237,7 @@ async def run_job_worker_loop(
     except Exception:
         logger.exception("Failed recovering stale durable job leases on startup")
 
+    last_approval_check = 0.0
     while True:
         try:
             did_work = await process_one_job(
@@ -205,6 +245,10 @@ async def run_job_worker_loop(
                 workflow_service=workflow_service,
                 worker_id=worker_id,
             )
+            now_mono = asyncio.get_running_loop().time()
+            if now_mono - last_approval_check >= 15.0:
+                last_approval_check = now_mono
+                await check_overdue_approvals(settings, session_factory)
             await asyncio.sleep(0.2 if did_work else 1.0)
         except asyncio.CancelledError:
             raise

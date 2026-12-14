@@ -7,10 +7,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   Clock,
+  ExternalLink,
   FileText,
   Lock,
+  PhoneCall,
   Play,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   XCircle,
@@ -37,6 +40,7 @@ import type { RemediationProposalRecord } from "@/lib/types";
 
 type DetailTab =
   | "summary"
+  | "decisions"
   | "evidence"
   | "hypotheses"
   | "similar"
@@ -151,6 +155,18 @@ export default function IncidentDetailPage({
     refetchInterval: runActive ? 1500 : false,
   });
 
+  const decisionsQ = useQuery({
+    queryKey: ["decisions", id],
+    queryFn: () => api.getDecisions(id),
+    refetchInterval: runActive ? 2000 : false,
+  });
+
+  const callsQ = useQuery({
+    queryKey: ["calls", id],
+    queryFn: () => api.getIncidentCalls(id),
+    refetchInterval: runActive ? 3000 : false,
+  });
+
   const postmortemQ = useQuery({
     queryKey: ["postmortem", id],
     queryFn: () => api.getPostmortem(id),
@@ -175,6 +191,8 @@ export default function IncidentDetailPage({
     queryClient.invalidateQueries({ queryKey: ["similar", id] });
     queryClient.invalidateQueries({ queryKey: ["remediation", id] });
     queryClient.invalidateQueries({ queryKey: ["executions", id] });
+    queryClient.invalidateQueries({ queryKey: ["decisions", id] });
+    queryClient.invalidateQueries({ queryKey: ["calls", id] });
     queryClient.invalidateQueries({ queryKey: ["audit", id] });
     queryClient.invalidateQueries({ queryKey: ["postmortem", id] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
@@ -193,6 +211,33 @@ export default function IncidentDetailPage({
     onError: (err) => {
       const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : String(err);
       setToast({ tone: "error", title: "Could not start investigation", message: msg });
+    },
+  });
+
+  const rollbackMut = useMutation({
+    mutationFn: (executionId: string) =>
+      api.rollbackExecution(
+        executionId,
+        operator.trim() || "sre-operator",
+        "Manual rollback requested from Incident Detail UI",
+      ),
+    onSuccess: (res) => {
+      setToast({
+        tone: res.rollback_status === "succeeded" ? "success" : "error",
+        title:
+          res.rollback_status === "succeeded"
+            ? "Rollback succeeded"
+            : "Rollback failed",
+        message:
+          res.rollback_status === "succeeded"
+            ? "Pre-remediation working state has been restored."
+            : "Rollback failed — inspect execution details and on-call alerts.",
+      });
+      refreshAll();
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : String(err);
+      setToast({ tone: "error", title: "Rollback error", message: msg });
     },
   });
 
@@ -668,6 +713,17 @@ export default function IncidentDetailPage({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {latestExec.status === "succeeded" && latestExec.rollback_status === "none" && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={rollbackMut.isPending}
+                  onClick={() => rollbackMut.mutate(latestExec.id)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {rollbackMut.isPending ? "Rolling back…" : "Rollback"}
+                </Button>
+              )}
               <Button variant="secondary" size="sm" onClick={() => setActiveTab("execution")}>
                 View Verification Checks
               </Button>
@@ -770,6 +826,7 @@ export default function IncidentDetailPage({
         onChange={setActiveTab}
         options={[
           { id: "summary", label: "Overview" },
+          { id: "decisions", label: "Decision Logs", badge: (decisionsQ.data?.decisions || []).length },
           { id: "evidence", label: "Evidence", badge: evidenceList.length },
           { id: "hypotheses", label: "Hypotheses", badge: hypList.length },
           { id: "similar", label: "Similar Cases", badge: similarList.length },
@@ -779,6 +836,163 @@ export default function IncidentDetailPage({
           { id: "postmortem", label: "Postmortem" },
         ]}
       />
+
+      {/* TAB: Decision Logs */}
+      {activeTab === "decisions" && (
+        <div className="space-y-4">
+          <Surface className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Observable Decision Timeline
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Why the AI chose each action, rejected alternatives, policy checks, and direct links to Langfuse &amp; Grafana traces.
+                </p>
+              </div>
+              <span className="font-mono-code text-xs text-zinc-400">
+                {(decisionsQ.data?.decisions || []).length} recorded decisions
+              </span>
+            </div>
+
+            {(decisionsQ.data?.decisions || []).length === 0 ? (
+              <p className="py-8 text-center text-xs text-zinc-400">
+                No decision logs recorded yet. Run an investigation to capture observable AI and policy decisions.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {(decisionsQ.data?.decisions || []).map((d, idx) => (
+                  <div
+                    key={d.id}
+                    className="rounded-xl border border-white/[0.08] bg-[#0A0A0C] p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono-code text-[10px] text-zinc-300">
+                          Step {idx + 1}
+                        </span>
+                        <span className="font-mono-code text-xs font-semibold text-white">
+                          {d.stage}
+                        </span>
+                        <StatusPill value={d.policy_status === "accepted" ? "resolved" : d.policy_status === "rejected" ? "escalated" : "open"} />
+                      </div>
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="font-mono-code text-zinc-300 tabular-nums">
+                          Confidence: {Math.round((d.confidence || 0) * 100)}%
+                        </span>
+                        {d.created_at && (
+                          <span className="text-zinc-500">{formatRelativeTime(d.created_at)}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-2 font-mono-code text-xs font-semibold text-[#F5F5F7]">
+                      Chosen: {d.chosen_action}
+                    </div>
+                    {d.rationale && (
+                      <p className="mt-1 text-xs leading-relaxed text-zinc-300">{d.rationale}</p>
+                    )}
+
+                    {d.rejected_options && d.rejected_options.length > 0 && (
+                      <div className="mt-3 rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                          Rejected / Alternative Options
+                        </div>
+                        <ul className="mt-1.5 space-y-1 text-xs text-zinc-400">
+                          {d.rejected_options.map((opt, oi) => (
+                            <li key={oi} className="flex flex-wrap items-baseline gap-2">
+                              <span className="font-mono-code text-zinc-200">
+                                {opt.option || "option"}
+                              </span>
+                              <span>— {opt.reason || "Not selected"}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {d.policy_reasons && d.policy_reasons.length > 0 && (
+                      <div className="mt-2 text-xs text-[#FF6961]">
+                        Policy checks: {d.policy_reasons.join("; ")}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+                      {d.langfuse_url && (
+                        <a
+                          href={d.langfuse_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 font-medium text-zinc-200 hover:bg-white/[0.08]"
+                        >
+                          Langfuse Trace
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      {d.grafana_url && (
+                        <a
+                          href={d.grafana_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 font-medium text-zinc-200 hover:bg-white/[0.08]"
+                        >
+                          Grafana / Tempo Trace
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Surface>
+
+          {/* Twilio On-Call Phone Alerts */}
+          <Surface className="p-5">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2">
+                <PhoneCall className="h-4 w-4 text-zinc-300" />
+                <h3 className="text-sm font-semibold text-white">Twilio On-Call Voice Alerts</h3>
+              </div>
+              <span className="font-mono-code text-xs text-zinc-400">
+                {(callsQ.data?.calls || []).length} call records
+              </span>
+            </div>
+            {(callsQ.data?.calls || []).length === 0 ? (
+              <p className="py-6 text-center text-xs text-zinc-400">
+                No outbound voice calls triggered for this incident.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {(callsQ.data?.calls || []).map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#0A0A0C] px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono-code font-semibold text-white">
+                        {c.trigger_reason}
+                      </span>
+                      <span className="ml-2 text-zinc-400">→ {c.to_number}</span>
+                      {c.dtmf_digit && (
+                        <span className="ml-2 rounded bg-white/[0.08] px-1.5 py-0.5 font-mono-code text-[10px] text-[#30D158]">
+                          Keypad: {c.dtmf_digit === "1" ? "1 (Approve)" : "2 (Acknowledge)"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusPill value={c.status} showDot={false} />
+                      {c.created_at && (
+                        <span className="text-zinc-500">{formatRelativeTime(c.created_at)}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Surface>
+        </div>
+      )}
 
       {/* TAB: Overview */}
       {activeTab === "summary" && (
@@ -1127,11 +1341,55 @@ export default function IncidentDetailPage({
                       {ex.target_service}
                     </span>
                     <StatusPill value={ex.status} />
+                    {ex.rollback_status && ex.rollback_status !== "none" && (
+                      <StatusPill value={`rollback:${ex.rollback_status}`} showDot={false} />
+                    )}
                   </div>
-                  <span className="font-mono-code text-[11px] text-zinc-500">
-                    idempotency {ex.idempotency_key.slice(0, 14)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {ex.status === "succeeded" && ex.rollback_status === "none" && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={rollbackMut.isPending}
+                        onClick={() => rollbackMut.mutate(ex.id)}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {rollbackMut.isPending ? "Rolling back…" : "Rollback"}
+                      </Button>
+                    )}
+                    <span className="font-mono-code text-[11px] text-zinc-500">
+                      idempotency {ex.idempotency_key.slice(0, 14)}
+                    </span>
+                  </div>
                 </div>
+                {ex.previous_state && Object.keys(ex.previous_state).length > 0 && (
+                  <div className="rounded-lg border border-white/[0.06] bg-black/25 p-3 text-xs">
+                    <div className="font-medium text-zinc-400">Saved Pre-Fix Working State</div>
+                    <pre className="mt-1 overflow-x-auto font-mono-code text-[11px] text-zinc-300">
+                      {JSON.stringify(ex.previous_state)}
+                    </pre>
+                  </div>
+                )}
+                {ex.rollback_status === "succeeded" && (
+                  <Callout
+                    tone="info"
+                    title="Rolled Back to Saved Working State"
+                    message={String(
+                      (ex.rollback_result as { reason?: string })?.reason ||
+                        "Previous state restored.",
+                    )}
+                  />
+                )}
+                {ex.rollback_status === "failed" && (
+                  <Callout
+                    tone="error"
+                    title="Rollback Failed"
+                    message={String(
+                      (ex.rollback_result as { error?: string })?.error ||
+                        "Failed to restore previous state.",
+                    )}
+                  />
+                )}
                 {ex.error && <Callout tone="error" title="Execution error" message={ex.error} />}
                 {ex.verification && (
                   <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4 text-xs">

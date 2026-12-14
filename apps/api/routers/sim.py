@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import uuid
 from datetime import UTC, datetime
@@ -232,6 +233,22 @@ async def launch_fault_and_investigate(
 
     db.commit()
     db.refresh(inc)
+
+    if severity == "critical":
+        logging.getLogger("apps.api.sim").critical(
+            "Incident reported on %s: %s", inc.primary_service, inc.title
+        )
+        from integrations.twilio_voice import place_oncall_alert_call
+
+        await place_oncall_alert_call(
+            db,
+            request.app.state.settings,
+            incident_id=inc.id,
+            trigger_reason="critical_incident",
+            incident_title=inc.title,
+            service=inc.primary_service,
+            message=f"Critical fault injected on {inc.primary_service}: {inc.title}",
+        )
 
     if run_id is not None and not use_durable_queue:
         svc = _get_workflow_service(request)

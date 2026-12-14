@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from typing import Any
 
@@ -17,6 +18,7 @@ from apps.api.errors import ApiError
 from apps.api.models import (
     AgentRun,
     Alert,
+    DecisionLogRow,
     EvidenceItemRow,
     HistoricalIncidentRow,
     HistoricalMatchRow,
@@ -24,6 +26,7 @@ from apps.api.models import (
     Incident,
 )
 from apps.api.workflow_runner import WorkflowService
+from integrations.twilio_voice import place_oncall_alert_call
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -98,6 +101,7 @@ async def list_incidents(
 @router.post("", status_code=201)
 async def create_incident(
     body: CreateIncidentRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     severity = body.severity if body.severity in ("info", "warning", "critical") else "warning"
@@ -119,7 +123,58 @@ async def create_incident(
     )
     db.commit()
     db.refresh(inc)
+    if severity == "critical":
+        logging.getLogger("apps.api.incidents").critical(
+            "Incident reported on %s: %s", inc.primary_service, inc.title
+        )
+        await place_oncall_alert_call(
+            db,
+            request.app.state.settings,
+            incident_id=inc.id,
+            trigger_reason="critical_incident",
+            incident_title=inc.title,
+            service=inc.primary_service,
+            message=f"Critical incident opened on {inc.primary_service}: {inc.title}",
+        )
     return _serialize_incident(inc)
+
+
+@router.get("/{incident_id}/decisions")
+async def get_incident_decisions(
+    incident_id: uuid.UUID, db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    if db.get(Incident, incident_id) is None:
+        raise ApiError("INCIDENT_NOT_FOUND", f"Incident {incident_id} not found", status_code=404)
+    rows = list(
+        db.execute(
+            select(DecisionLogRow)
+            .where(DecisionLogRow.incident_id == incident_id)
+            .order_by(DecisionLogRow.created_at.asc())
+        ).scalars()
+    )
+    return {
+        "incident_id": str(incident_id),
+        "decisions": [
+            {
+                "id": str(d.id),
+                "run_id": str(d.run_id) if d.run_id else None,
+                "proposal_id": str(d.proposal_id) if d.proposal_id else None,
+                "stage": d.stage,
+                "chosen_action": d.chosen_action,
+                "rationale": d.rationale,
+                "rejected_options": d.rejected_options,
+                "confidence": d.confidence,
+                "policy_status": d.policy_status,
+                "policy_reasons": d.policy_reasons,
+                "langfuse_trace_id": d.langfuse_trace_id,
+                "langfuse_url": d.langfuse_url,
+                "grafana_trace_id": d.grafana_trace_id,
+                "grafana_url": d.grafana_url,
+                "created_at": d.created_at.isoformat() if d.created_at else None,
+            }
+            for d in rows
+        ],
+    }
 
 
 @router.get("/{incident_id}")

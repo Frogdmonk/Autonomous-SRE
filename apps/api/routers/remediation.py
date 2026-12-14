@@ -13,9 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from agents.remediation.executor import ExecutionRefusedError, rollback_execution
 from agents.remediation.schemas import compute_params_hash
 from apps.api.audit import write_audit
 from apps.api.db import get_db, get_session_factory
+from apps.api.decision_logger import record_decision_log
 from apps.api.errors import ApiError
 from apps.api.job_queue import enqueue_job
 from apps.api.models import (
@@ -29,6 +31,7 @@ from apps.api.models import (
 )
 from apps.api.security import resolve_operator_context
 from apps.api.workflow_runner import WorkflowService
+from integrations.sim_controller.client import SimControllerClient
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["remediation"])
@@ -265,6 +268,19 @@ async def approve_remediation(
             "auth_method": op_ctx.auth_method,
         },
     )
+    record_decision_log(
+        db,
+        request.app.state.settings,
+        incident_id=proposal.incident_id,
+        run_id=proposal.run_id,
+        proposal_id=proposal.id,
+        stage="human_approval",
+        chosen_action=f"approved:{proposal.action_type} on {proposal.target_service}",
+        rationale=reason or f"Approved by {operator} ({op_ctx.role})",
+        confidence=1.0,
+        policy_status="accepted",
+        service=proposal.target_service,
+    )
     if async_exec and getattr(request.app.state, "job_worker_active", False):
         enqueue_job(
             db,
@@ -460,6 +476,9 @@ async def get_incident_executions(
                 "status": ex.status,
                 "result": ex.result,
                 "previous_state": ex.previous_state,
+                "rollback_status": ex.rollback_status,
+                "rollback_result": ex.rollback_result,
+                "rolled_back_at": _iso_utc(ex.rolled_back_at),
                 "error": ex.error,
                 "started_at": _iso_utc(ex.started_at),
                 "finished_at": _iso_utc(ex.finished_at),
@@ -507,4 +526,85 @@ async def get_incident_audit(
             }
             for r in rows
         ],
+    }
+
+
+@router.post("/executions/{execution_id}/rollback")
+async def manual_rollback_execution(
+    execution_id: uuid.UUID,
+    request: Request,
+    body: ApprovalDecisionBody | None = None,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_operator: str | None = Header(default=None, alias="X-Operator"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    op_ctx = resolve_operator_context(
+        authorization=authorization,
+        x_operator=x_operator,
+        db=db,
+        settings=request.app.state.settings,
+        required_roles=("approver", "admin"),
+    )
+    operator = op_ctx.username
+    reason = (body.reason if body else "") or f"Manual rollback triggered by {operator}"
+
+    ex = db.get(ExecutionRow, execution_id)
+    if ex is None:
+        raise ApiError("EXECUTION_NOT_FOUND", f"Execution {execution_id} not found", status_code=404)
+
+    prop = db.get(RemediationProposalRow, ex.proposal_id)
+    cfg = request.app.state.settings
+    sim_client = SimControllerClient(
+        base_url=cfg.sim_controller_url,
+        token=cfg.sim_controller_token,
+    )
+    try:
+        updated = await rollback_execution(
+            db,
+            execution_id=execution_id,
+            sim_client=sim_client,
+            actor=operator,
+            actor_type="human",
+            reason=reason,
+            timeout_seconds=float(cfg.execution_timeout_seconds),
+        )
+    except ExecutionRefusedError as exc:
+        raise ApiError(exc.code, exc.message, status_code=409) from exc
+
+    if prop is not None:
+        record_decision_log(
+            db,
+            cfg,
+            incident_id=prop.incident_id,
+            run_id=prop.run_id,
+            proposal_id=prop.id,
+            stage="manual_rollback",
+            chosen_action=f"rollback({prop.action_type} on {prop.target_service})",
+            rationale=reason,
+            confidence=1.0,
+            policy_status=updated.rollback_status,
+            service=prop.target_service,
+        )
+        if updated.rollback_status != "succeeded":
+            from integrations.twilio_voice import place_oncall_alert_call
+
+            inc = db.get(Incident, prop.incident_id)
+            await place_oncall_alert_call(
+                db,
+                cfg,
+                incident_id=prop.incident_id,
+                proposal_id=prop.id,
+                trigger_reason="rollback_failed",
+                incident_title=inc.title if inc else f"Rollback failed on {prop.target_service}",
+                service=prop.target_service,
+                message=f"Manual rollback failed on {prop.target_service}",
+            )
+        db.commit()
+
+    return {
+        "execution_id": str(updated.id),
+        "proposal_id": str(updated.proposal_id),
+        "rollback_status": updated.rollback_status,
+        "rollback_result": updated.rollback_result,
+        "rolled_back_at": _iso_utc(updated.rolled_back_at),
     }

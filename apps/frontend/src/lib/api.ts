@@ -4,6 +4,7 @@ import type {
   ChaosScenarioSpec,
   ConnectedTarget,
   DashboardSummary,
+  DecisionLogRecord,
   EnterpriseJob,
   EnterpriseOperator,
   EnterpriseRunbook,
@@ -17,6 +18,7 @@ import type {
   LiveObservabilitySnapshot,
   LiveServiceState,
   LiveTargetsObservabilitySnapshot,
+  PhoneCallLogRecord,
   PostmortemRecord,
   RemediationProposalRecord,
   RunStepRecord,
@@ -141,6 +143,26 @@ export const api = {
   getExecutions: (id: string) =>
     requestJson<{ incident_id: string; executions: ExecutionRecord[] }>(
       `/incidents/${id}/executions`,
+    ),
+  rollbackExecution: (executionId: string, operator: string, reason = "") =>
+    requestJson<{
+      execution_id: string;
+      proposal_id: string;
+      rollback_status: string;
+      rollback_result: Record<string, unknown>;
+      rolled_back_at: string | null;
+    }>(`/executions/${executionId}/rollback`, {
+      method: "POST",
+      operator,
+      body: { reason },
+    }),
+  getDecisions: (id: string) =>
+    requestJson<{ incident_id: string; decisions: DecisionLogRecord[] }>(
+      `/incidents/${id}/decisions`,
+    ),
+  getIncidentCalls: (id: string) =>
+    requestJson<{ incident_id: string; calls: PhoneCallLogRecord[] }>(
+      `/incidents/${id}/calls`,
     ),
   getAudit: (id: string) =>
     requestJson<{ incident_id: string; audit: AuditRecord[] }>(`/incidents/${id}/audit`),

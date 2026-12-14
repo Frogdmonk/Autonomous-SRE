@@ -128,6 +128,9 @@ export interface ExecutionRecord {
   status: string;
   result: Record<string, unknown>;
   previous_state: Record<string, unknown>;
+  rollback_status: "none" | "pending" | "succeeded" | "failed" | string;
+  rollback_result: Record<string, unknown>;
+  rolled_back_at: string | null;
   error: string | null;
   started_at: string | null;
   finished_at: string | null;
@@ -139,6 +142,37 @@ export interface ExecutionRecord {
     summary: string;
     verified_at: string | null;
   } | null;
+}
+
+export interface DecisionLogRecord {
+  id: string;
+  run_id: string | null;
+  proposal_id: string | null;
+  stage: string;
+  chosen_action: string;
+  rationale: string;
+  rejected_options: Array<{ option?: string; reason?: string; status?: string }>;
+  confidence: number;
+  policy_status: string;
+  policy_reasons: string[];
+  langfuse_trace_id: string | null;
+  langfuse_url: string | null;
+  grafana_trace_id: string | null;
+  grafana_url: string | null;
+  created_at: string | null;
+}
+
+export interface PhoneCallLogRecord {
+  id: string;
+  proposal_id: string | null;
+  trigger_reason: string;
+  to_number: string;
+  call_sid: string | null;
+  status: string;
+  dtmf_digit: string | null;
+  message: string;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 export interface AuditRecord {

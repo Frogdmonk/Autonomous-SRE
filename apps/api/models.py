@@ -258,6 +258,9 @@ class ExecutionRow(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, default="started")
     result: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     previous_state: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    rollback_status: Mapped[str] = mapped_column(Text, nullable=False, default="none")
+    rollback_result: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    rolled_back_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -489,4 +492,57 @@ class RunbookRow(Base):
     tags: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
     content_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False, default="git")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class DecisionLogRow(Base):
+    __tablename__ = "decision_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    incident_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False
+    )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("remediation_proposals.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    stage: Mapped[str] = mapped_column(Text, nullable=False)
+    chosen_action: Mapped[str] = mapped_column(Text, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    rejected_options: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    policy_status: Mapped[str] = mapped_column(Text, nullable=False, default="n/a")
+    policy_reasons: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    langfuse_trace_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    langfuse_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grafana_trace_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grafana_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class PhoneCallLogRow(Base):
+    __tablename__ = "phone_call_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    incident_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True
+    )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("remediation_proposals.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    trigger_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    to_number: Mapped[str] = mapped_column(Text, nullable=False)
+    call_sid: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
+    dtmf_digit: Mapped[str | None] = mapped_column(Text, nullable=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -76,9 +76,38 @@ class Settings(BaseSettings):
     pagerduty_webhook_secret: str = Field(default="")
     job_worker_enabled: bool = Field(default=True)
 
+    # Observability & Twilio Voice Alerts
+    grafana_url: str = Field(default="http://127.0.0.1:3000/observability")
+    twilio_account_sid: str = Field(default="")
+    twilio_auth_token: str = Field(default="")
+    twilio_from_number: str = Field(default="")
+    twilio_oncall_number: str = Field(default="")
+    twilio_webhook_base_url: str = Field(default="")
+    twilio_call_cooldown_seconds: int = Field(default=300, ge=0, le=86400)
+    approval_alert_wait_seconds: int = Field(default=120, ge=5, le=86400)
+
+    # Vobiz Voice Call Alerts on CRITICAL logs
+    vobiz_auth_id: str = Field(default="")
+    vobiz_auth_token: str = Field(default="")
+    vobiz_from_number: str = Field(default="")
+    oncall_numbers: str = Field(default="")
+    public_base_url: str = Field(default="")
+    alert_cooldown_seconds: int = Field(default=600, ge=0, le=86400)
+    vobiz_max_calls_per_hour: int = Field(default=5, ge=1, le=100)
+    dry_run: bool = Field(default=False)
+
     @property
     def langfuse_enabled(self) -> bool:
         return bool(self.langfuse_public_key and self.langfuse_secret_key)
+
+    @property
+    def twilio_enabled(self) -> bool:
+        return bool(
+            self.twilio_account_sid
+            and self.twilio_auth_token
+            and self.twilio_from_number
+            and self.twilio_oncall_number
+        )
 
 
 @lru_cache

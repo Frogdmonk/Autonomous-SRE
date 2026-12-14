@@ -15,10 +15,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from agents.investigator.tools import TelemetryToolRegistry
 from agents.remediation.nodes import make_remediation_nodes
 from apps.api.audit import write_audit
-from apps.api.config import Settings
+from apps.api.config import Settings, get_settings
+from apps.api.decision_logger import record_decision_log
 from apps.api.models import (
     AgentRun,
     AgentStep,
+    DecisionLogRow,
     EvidenceItemRow,
     HistoricalIncidentRow,
     HistoricalMatchRow,
@@ -61,6 +63,7 @@ def persist_investigation_artifacts(
     incident_id: uuid.UUID,
     run_id: uuid.UUID,
     state: dict[str, Any],
+    settings: Settings | None = None,
 ) -> None:
     """Persist evidence items, hypotheses, citations, historical matches, and run summary."""
     # 1. Upsert evidence items (idempotent per run_id + evidence_code)
@@ -165,6 +168,50 @@ def persist_investigation_artifacts(
             run_row.report = state["report"]
         if state.get("error"):
             run_row.error_message = str(state["error"])
+
+    hyps = list(state.get("hypotheses") or [])
+    if hyps:
+        existing_dec = db.execute(
+            select(DecisionLogRow.id).where(
+                DecisionLogRow.run_id == run_id,
+                DecisionLogRow.stage == "root_cause_selection",
+            )
+        ).first()
+        if existing_dec is None:
+            top = hyps[0]
+            trace_id: str | None = None
+            for item in (state.get("evidence") or {}).values():
+                if item.get("source") == "traces":
+                    for row in item.get("data_sample") or []:
+                        tid = row.get("traceID") or row.get("trace_id")
+                        if tid:
+                            trace_id = str(tid)
+                            break
+                    if trace_id:
+                        break
+            rejected_hyps = [
+                {
+                    "option": f"{h.get('category', 'unknown')} on {h.get('culprit_service', 'unknown')}",
+                    "reason": f"Lower confidence ({float(h.get('confidence_score', 0.0)):.0%}): {h.get('statement', '')[:120]}",
+                    "status": "lower_ranked",
+                }
+                for h in hyps[1:]
+            ]
+            record_decision_log(
+                db,
+                settings or get_settings(),
+                incident_id=incident_id,
+                run_id=run_id,
+                stage="root_cause_selection",
+                chosen_action=f"{top.get('category', 'unknown')} on {top.get('culprit_service', 'unknown')}",
+                rationale=str(top.get("statement", "")),
+                rejected_options=rejected_hyps,
+                confidence=float(top.get("confidence_score", 0.0)),
+                policy_status="accepted",
+                policy_reasons=[],
+                grafana_trace_id=trace_id,
+                service=str(top.get("culprit_service", "")),
+            )
 
     db.commit()
 
@@ -281,6 +328,7 @@ class WorkflowService:
             verify_poll_seconds=self.settings.verify_poll_seconds,
             verify_timeout_seconds=self.settings.verify_timeout_seconds,
             step_recorder=_record_step,
+            settings=self.settings,
         )
 
         async def _postmortem_node(state: InvestigationState) -> dict[str, Any]:

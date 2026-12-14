@@ -122,7 +122,14 @@ def evaluate_proposal(
                 f"({sorted(allowed_flags)})."
             )
 
-    # 5. Exclude previously failed remediation actions during retry loop
+    # 5. Require an explicit, actionable rollback plan for every remediation proposal
+    rb_clean = (proposal.rollback_plan or "").strip()
+    if len(rb_clean) < 10 or rb_clean.lower() in ("none", "n/a", "na", "null"):
+        reasons.append(
+            "Rollback plan of at least 10 characters is required for every remediation proposal."
+        )
+
+    # 6. Exclude previously failed remediation actions during retry loop
     p_hash = compute_params_hash(proposal.action_type, proposal.target_service, normalized_params)
     action_key = f"{proposal.action_type}:{proposal.target_service}:{p_hash[:12]}"
     if failed_action_keys and action_key in failed_action_keys:

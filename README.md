@@ -140,3 +140,51 @@ pnpm --dir apps/frontend run build
 - **Fixed 6-category root-cause enum** — real incidents span a broader taxonomy.
 - **Header-based operator identity (`X-Operator`) & single dev token** — replace with OIDC/RBAC for multi-user deployments.
 - **Remaining 25-scenario E2E scale-up:** Core 5-category E2E eval (`n=5`) is checked in (`80.0%` top-1, `100%` culprit/citation/recovery); running all 25 scenarios (including ambiguous overlaps & benign anomalies) can be run via `make eval` on Postgres + Docker Compose.
+
+---
+
+## 13. Vobiz Voice Call Alerts (on `CRITICAL` Logs)
+
+When any application logger emits a `CRITICAL` (or `FATAL`) log entry, [`VobizCriticalLogHandler`](apps/api/logging_config.py) asynchronously dispatches [`triggerCriticalCall`](alerting/vobizCaller.py) on a background daemon thread (never blocking requests and guarded against recursive alert loops).
+
+### Environment Variables
+
+Configure these in `.env` (never hardcode secrets):
+
+```bash
+VOBIZ_AUTH_ID=your_vobiz_auth_id
+VOBIZ_AUTH_TOKEN=your_vobiz_auth_token
+VOBIZ_FROM_NUMBER=+14155551234
+ONCALL_NUMBERS=+919876543210,+919876543211
+PUBLIC_BASE_URL=https://your-subdomain.ngrok-free.app
+ALERT_COOLDOWN_SECONDS=600
+VOBIZ_MAX_CALLS_PER_HOUR=5
+DRY_RUN=false
+```
+
+### Testing Locally with ngrok
+
+1. Start the local stack (`uv run python scripts/run_local_stack.py`) so FastAPI listens on `http://127.0.0.1:8000`.
+2. Expose port `8000` with ngrok and copy the HTTPS forwarding URL into `PUBLIC_BASE_URL` in `.env`:
+   ```bash
+   ngrok http 8000
+   ```
+3. Set `DRY_RUN=true` first to verify payloads in stdout logs without placing real calls, then set `DRY_RUN=false` when ready.
+
+### Triggering a Test `CRITICAL` Error
+
+Trigger via API:
+
+```bash
+curl -X POST http://127.0.0.1:8000/vobiz/test-critical \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Simulated critical database pool exhaustion"}'
+```
+
+Or via Python:
+
+```bash
+uv run python -c "import logging; from apps.api.logging_config import configure_logging; configure_logging(); logging.getLogger('test').critical('Simulated critical error')"
+```
+
+Vobiz will `POST` to `/vobiz/answer?alert_id=...` (returning `<Response><Speak voice="WOMAN" language="en-US" loop="1">...</Speak></Response>`) and `POST` call outcomes to `/vobiz/hangup`.

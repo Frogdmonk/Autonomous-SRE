@@ -36,8 +36,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from apps.api.models import Base, HistoricalIncidentRow
             from apps.api.security import seed_default_operators
             from memory.ingest import load_seed_records
+            from sqlalchemy import text
 
             Base.metadata.create_all(app.state.engine)
+            with app.state.engine.begin() as conn:
+                cols = {
+                    row[1]
+                    for row in conn.execute(text("PRAGMA table_info(executions)")).fetchall()
+                }
+                if "rollback_status" not in cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE executions ADD COLUMN rollback_status TEXT NOT NULL DEFAULT 'none'"
+                        )
+                    )
+                if "rollback_result" not in cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE executions ADD COLUMN rollback_result TEXT NOT NULL DEFAULT '{}'"
+                        )
+                    )
+                if "rolled_back_at" not in cols:
+                    conn.execute(
+                        text("ALTER TABLE executions ADD COLUMN rolled_back_at DATETIME")
+                    )
             with get_session_factory()() as db:
                 seed_default_operators(db)
                 seed_default_runbooks(db)
@@ -150,6 +172,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "apps.api.routers.connect",
         "apps.api.routers.store",
         "apps.api.routers.enterprise",
+        "apps.api.routers.twilio_webhooks",
+        "apps.api.routers.vobiz_webhooks",
     ):
         try:
             mod = __import__(router_mod, fromlist=["router"])
