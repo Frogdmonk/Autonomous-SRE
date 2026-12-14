@@ -8,6 +8,10 @@ const SVC_BAR_COLOR: Record<string, string> = {
   "checkout-api": "#0A84FF",
   "payments-service": "#BF5AF2",
   "inventory-service": "#30D158",
+  "catalog-search-service": "#64D2FF",
+  "cart-service": "#FF9F0A",
+  "shipping-service": "#FFD60A",
+  "notifications-service": "#FF375F",
 };
 
 export function TraceWaterfall({
@@ -59,7 +63,7 @@ export function TraceWaterfall({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
       {/* Left: Live incoming traces */}
-      <div className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-4 backdrop-blur-xl">
+      <div className="flex flex-col rounded-[14px] border border-white/[0.08] bg-[#111114] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <GitBranch className="h-4 w-4 text-[#64D2FF]" />
@@ -159,7 +163,7 @@ export function TraceWaterfall({
       </div>
 
       {/* Right: Span Waterfall + Correlated Logs */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-5 backdrop-blur-xl">
+      <div className="flex flex-col gap-4 rounded-[14px] border border-white/[0.08] bg-[#111114] p-5">
         {!activeTrace ? (
           <div className="flex h-full min-h-[260px] items-center justify-center text-sm text-zinc-500">
             Waiting for live distributed traces from checkout-api…

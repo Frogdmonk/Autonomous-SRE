@@ -281,6 +281,7 @@ export interface LiveObservabilitySnapshot {
       status: string;
       firing_alerts: number;
       scraped_services: number;
+      total_services?: number;
     };
     tempo: {
       status: string;
@@ -608,4 +609,251 @@ export interface LiveTargetsObservabilitySnapshot {
     stack: string | null;
   }>;
   agent: LiveObservabilitySnapshot["agent"];
+}
+
+export interface StoreProduct {
+  sku: string;
+  name: string;
+  brand: string;
+  category: string;
+  price_cents: number;
+  compare_at_cents: number | null;
+  rating: number;
+  review_count: number;
+  weight_grams: number;
+  tags: string[];
+  warehouses: Record<string, number>;
+  reorder_point: number;
+  available: number;
+  low_stock: boolean;
+}
+
+export interface StoreCustomer {
+  id: string;
+  name: string;
+  email: string;
+  tier: string;
+  region: string;
+  default_payment_method: string;
+  lifetime_orders: number;
+  lifetime_spend_cents: number;
+}
+
+export interface StoreOrder {
+  order_id: string;
+  customer_id: string;
+  customer_name: string;
+  customer_tier: string;
+  region: string;
+  warehouse: string;
+  payment_method: string;
+  gateway: string;
+  fraud_score: number;
+  items: Array<{
+    sku: string;
+    name: string;
+    quantity: number;
+    unit_price_cents: number;
+  }>;
+  subtotal_cents: number;
+  discount_cents: number;
+  tax_cents: number;
+  shipping_cents: number;
+  total_cents: number;
+  applied_promo: string | null;
+  status: string;
+  tracking_number: string;
+  carrier?: string;
+  service_level?: string;
+  reservation_id: string;
+  charge_id: string | null;
+  created_at: string;
+}
+
+export interface StoreShippingQuote {
+  carrier: string;
+  service_level: string;
+  rate_cents: number;
+  eta_days: number;
+  free_shipping_applied: boolean;
+}
+
+export interface StoreShipment {
+  shipment_id: string;
+  tracking_number: string;
+  order_id: string;
+  customer_name: string;
+  destination_region: string;
+  warehouse: string;
+  carrier: string;
+  service_level: string;
+  rate_cents: number;
+  weight_kg: number;
+  eta_days: number;
+  status: string;
+  checkpoints: Array<{
+    status: string;
+    location: string;
+    detail: string;
+    timestamp: string;
+  }>;
+  created_at: string;
+}
+
+export interface StoreNotification {
+  notification_id: string;
+  channel: string;
+  template: string;
+  recipient: string;
+  order_id: string | null;
+  subject: string;
+  preview: string;
+  status: string;
+  provider: string;
+  created_at: string;
+}
+
+export interface StoreOverviewSnapshot {
+  orders_total: number;
+  orders_confirmed: number;
+  orders_refunded: number;
+  recent_orders: StoreOrder[];
+  inventory: {
+    total_skus?: number;
+    total_units?: number;
+    low_stock_skus?: number;
+    active_reservations?: number;
+    cache_hits?: number;
+    cache_misses?: number;
+    warehouses?: Array<{
+      warehouse: string;
+      total_units: number;
+      low_stock_skus: number;
+    }>;
+  };
+  payments: {
+    total_charges?: number;
+    gmv_cents?: number;
+    net_revenue_cents?: number;
+    refunded_cents?: number;
+    avg_order_cents?: number;
+    avg_fraud_score?: number;
+    gateways?: Array<{
+      gateway: string;
+      count: number;
+      gmv_cents: number;
+    }>;
+  };
+  search?: {
+    indexed_products?: number;
+    total_queries?: number;
+    cache_hit_rate_pct?: number;
+    zero_result_rate_pct?: number;
+    top_queries?: Array<{ term: string; count: number }>;
+  };
+  carts?: {
+    active_carts?: number;
+    abandoned_carts?: number;
+    abandoned_rate_pct?: number;
+    avg_cart_cents?: number;
+    promo_redemptions?: number;
+  };
+  shipping?: {
+    total_shipments?: number;
+    by_carrier?: Record<string, number>;
+    by_status?: Record<string, number>;
+    avg_eta_days?: number;
+    on_time_rate_pct?: number;
+  };
+  notifications?: {
+    total_sent?: number;
+    delivered_count?: number;
+    delivery_rate_pct?: number;
+    by_channel?: Record<string, number>;
+  };
+  customers_count: number;
+  promos_count: number;
+  version: string;
+}
+
+export interface EnterpriseStatusSnapshot {
+  pii_shield: {
+    enabled: boolean;
+    stats: Record<string, number>;
+  };
+  remediation_backend: {
+    active: string;
+    k8s_namespace: string;
+    k8s_dry_run: boolean;
+    k8s_cluster_configured: boolean;
+  };
+  rbac: {
+    jwt_algorithm: string;
+    strict_mode: boolean;
+    operators_count: number;
+    roles: string[];
+  };
+  durable_jobs: {
+    worker_active: boolean;
+    total: number;
+    queued: number;
+    running: number;
+    completed: number;
+    dead_letter: number;
+  };
+  integrations: {
+    runbooks_count: number;
+    webhooks_count: number;
+    slack_signing_configured: boolean;
+    chaos_scenarios_count: number;
+  };
+}
+
+export interface EnterpriseOperator {
+  id: string;
+  username: string;
+  email: string;
+  role: "viewer" | "approver" | "admin";
+  tenant_id: string;
+  active: boolean;
+  created_at: string | null;
+}
+
+export interface EnterpriseJob {
+  id: string;
+  job_type: string;
+  incident_id: string | null;
+  run_id: string | null;
+  proposal_id: string | null;
+  status: string;
+  attempts: number;
+  max_attempts: number;
+  worker_id: string | null;
+  last_error: string | null;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface EnterpriseRunbook {
+  id: string;
+  slug: string;
+  title: string;
+  service: string;
+  tags: string[];
+  content_markdown: string;
+  source: string;
+  updated_at: string | null;
+}
+
+export interface ChaosScenarioSpec {
+  name: string;
+  description: string;
+  expected_alerts: string[];
+  fault_steps: Array<{
+    service: string;
+    kind: string;
+    params: Record<string, unknown>;
+    duration_seconds: number;
+  }>;
 }

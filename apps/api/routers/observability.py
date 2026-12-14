@@ -442,6 +442,7 @@ async def get_live_observability(
                 "scraped_services": sum(
                     1 for s in telemetry.get("services", {}).values() if s.get("up") == 1
                 ),
+                "total_services": len(telemetry.get("services", {})) or 7,
             },
             "tempo": {
                 "status": "live" if telemetry_ok else "offline",

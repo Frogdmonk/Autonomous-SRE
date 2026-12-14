@@ -213,6 +213,10 @@ export default function IncidentsPage() {
                 <option value="checkout-api">checkout-api</option>
                 <option value="payments-service">payments-service</option>
                 <option value="inventory-service">inventory-service</option>
+                <option value="catalog-search-service">catalog-search-service</option>
+                <option value="cart-service">cart-service</option>
+                <option value="shipping-service">shipping-service</option>
+                <option value="notifications-service">notifications-service</option>
                 <option value="sim-db">sim-db</option>
               </select>
             </div>

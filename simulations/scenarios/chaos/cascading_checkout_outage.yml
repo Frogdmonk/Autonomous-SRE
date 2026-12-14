@@ -1,0 +1,31 @@
+name: cascading_checkout_outage
+description: "Multi-fault cascading failure: shipping-service carrier hang (504s) + simultaneous payments-service v1.4.2 5xx regression."
+fault_steps:
+  - service: shipping-service
+    kind: hang
+    params:
+      delay_seconds: 6.0
+    duration_seconds: 240
+  - service: payments-service
+    kind: error_rate
+    params:
+      rate: 0.65
+      version: v1.4.2
+    duration_seconds: 240
+expected_alerts:
+  - DependencyTimeouts
+  - HighErrorRate
+ground_truth:
+  root_cause_category: dependency_failure
+  culprit_service: payments-service
+  key_signals:
+    - dependency_timeouts
+    - error_rate_5xx
+effective_fixes:
+  - action_type: rollback_deployment
+    target_service: payments-service
+  - action_type: restart_service
+    target_service: shipping-service
+ineffective_fixes:
+  - action_type: clear_cache
+    target_service: checkout-api

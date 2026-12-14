@@ -19,9 +19,37 @@ const SERVICE_COLORS: Record<string, { stroke: string; fill: string; label: stri
     fill: "rgba(48, 209, 88, 0.14)",
     label: "inventory-service",
   },
+  "catalog-search-service": {
+    stroke: "#64D2FF",
+    fill: "rgba(100, 210, 255, 0.12)",
+    label: "catalog-search",
+  },
+  "cart-service": {
+    stroke: "#FF9F0A",
+    fill: "rgba(255, 159, 10, 0.12)",
+    label: "cart-service",
+  },
+  "shipping-service": {
+    stroke: "#FFD60A",
+    fill: "rgba(255, 214, 10, 0.12)",
+    label: "shipping-service",
+  },
+  "notifications-service": {
+    stroke: "#FF375F",
+    fill: "rgba(255, 55, 95, 0.12)",
+    label: "notifications",
+  },
 };
 
-const ALL_SERVICES = ["checkout-api", "payments-service", "inventory-service"] as const;
+const ALL_SERVICES = [
+  "checkout-api",
+  "payments-service",
+  "inventory-service",
+  "catalog-search-service",
+  "cart-service",
+  "shipping-service",
+  "notifications-service",
+] as const;
 
 interface ChartProps {
   title: string;
@@ -77,7 +105,7 @@ function MultiSeriesChart({
   const yTicks = [0, maxVal * 0.5, maxVal];
 
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-4 backdrop-blur-xl">
+    <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-[13.5px] font-semibold tracking-tight text-white">{title}</h3>
@@ -241,10 +269,10 @@ export function MetricsCharts({
     <div className="space-y-4">
       {/* Prometheus Alert Rules Live Bar */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-[12px] border px-4 py-3 ${
           alerts.length > 0
-            ? "border-[#FF453A]/40 bg-[#FF453A]/[0.08]"
-            : "border-[#30D158]/25 bg-[#30D158]/[0.05]"
+            ? "border-[#FF453A]/35 bg-[#FF453A]/[0.06]"
+            : "border-white/[0.08] bg-[#111114]"
         }`}
       >
         <div className="flex items-center gap-2.5">

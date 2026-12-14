@@ -1,8 +1,13 @@
 import type {
   AuditRecord,
   BenchmarksSnapshot,
+  ChaosScenarioSpec,
   ConnectedTarget,
   DashboardSummary,
+  EnterpriseJob,
+  EnterpriseOperator,
+  EnterpriseRunbook,
+  EnterpriseStatusSnapshot,
   EvidenceRecord,
   ExecutionRecord,
   HypothesisRecord,
@@ -17,6 +22,13 @@ import type {
   RunStepRecord,
   ScenarioSpec,
   SimilarIncidentRecord,
+  StoreCustomer,
+  StoreNotification,
+  StoreOrder,
+  StoreOverviewSnapshot,
+  StoreProduct,
+  StoreShipment,
+  StoreShippingQuote,
   TargetEventRecord,
   UnifiedApiError,
 } from "./types";
@@ -34,6 +46,16 @@ export class ApiClientError extends Error {
   }
 }
 
+let activeAuthToken: string | null = null;
+
+export function setActiveAuthToken(token: string | null) {
+  activeAuthToken = token;
+}
+
+export function getActiveAuthToken(): string | null {
+  return activeAuthToken;
+}
+
 async function requestJson<T>(
   path: string,
   options: { method?: string; body?: unknown; operator?: string } = {},
@@ -44,6 +66,9 @@ async function requestJson<T>(
   }
   if (options.operator) {
     headers["X-Operator"] = options.operator;
+  }
+  if (activeAuthToken) {
+    headers["Authorization"] = `Bearer ${activeAuthToken}`;
   }
 
   const res = await fetch(`/api/proxy${path}`, {
@@ -191,5 +216,103 @@ export const api = {
       method: "POST",
       body: { source: "browser_sdk", ...payload },
     }),
+  getStoreOverview: () => requestJson<StoreOverviewSnapshot>("/store/overview"),
+  getStoreCatalog: (params?: { q?: string; category?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.category && params.category !== "All") qs.set("category", params.category);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return requestJson<{ items: StoreProduct[]; total: number; categories: string[] }>(
+      `/store/catalog${q ? `?${q}` : ""}`,
+    );
+  },
+  getStoreCustomers: () =>
+    requestJson<{ customers: StoreCustomer[]; total: number }>("/store/customers"),
+  getStorePromos: () =>
+    requestJson<{
+      promos: Array<{ code: string; type: string; value: number; min_cents: number; active: boolean }>;
+    }>("/store/promos"),
+  getStoreTrending: (limit = 6) =>
+    requestJson<{ items: StoreProduct[] }>(`/store/trending?limit=${limit}`),
+  quoteShippingRates: (payload: { region: string; weight_kg: number; subtotal_cents: number }) =>
+    requestJson<{ quotes: StoreShippingQuote[] }>("/store/shipping/rates", {
+      method: "POST",
+      body: payload,
+    }),
+  getStoreShipments: (limit = 25) =>
+    requestJson<{ shipments: StoreShipment[]; total: number }>(`/store/shipments?limit=${limit}`),
+  getStoreNotifications: (limit = 25) =>
+    requestJson<{ notifications: StoreNotification[]; total: number }>(
+      `/store/notifications?limit=${limit}`,
+    ),
+  placeStoreOrder: (payload: {
+    items: Array<{ sku: string; quantity: number }>;
+    customer_id?: string;
+    region?: string;
+    payment_method?: string;
+    promo_code?: string;
+    carrier?: string;
+    service_level?: string;
+    shipping_fee_override_cents?: number;
+  }) => requestJson<{ status: string; order: StoreOrder }>("/store/checkout", { method: "POST", body: payload }),
+  refundStoreOrder: (orderId: string) =>
+    requestJson<{ order: StoreOrder; status: string }>(
+      `/store/orders/${encodeURIComponent(orderId)}/refund`,
+      { method: "POST" },
+    ),
+  getEnterpriseStatus: () => requestJson<EnterpriseStatusSnapshot>("/enterprise/status"),
+  testPiiRedaction: (text: string) =>
+    requestJson<{
+      redacted_text: string;
+      total_redactions: number;
+      counts_by_type: Record<string, number>;
+      cumulative_stats: Record<string, number>;
+    }>("/enterprise/pii/test", { method: "POST", body: { text } }),
+  listEnterpriseUsers: () =>
+    requestJson<{ users: EnterpriseOperator[] }>("/enterprise/users"),
+  createEnterpriseUser: (payload: {
+    username: string;
+    email: string;
+    role: "viewer" | "approver" | "admin";
+    tenant_id: string;
+  }) => requestJson<EnterpriseOperator>("/enterprise/users", { method: "POST", body: payload }),
+  issueOperatorToken: (username: string) =>
+    requestJson<{
+      access_token: string;
+      token_type: string;
+      username: string;
+      role: string;
+      tenant_id: string;
+      expires_in_seconds: number;
+    }>("/enterprise/auth/token", { method: "POST", body: { username } }),
+  previewK8sPatch: (payload: {
+    action_type: string;
+    target_service: string;
+    params: Record<string, unknown>;
+    namespace: string;
+    dry_run: boolean;
+  }) => requestJson<Record<string, unknown>>("/enterprise/k8s/preview", { method: "POST", body: payload }),
+  listEnterpriseJobs: () =>
+    requestJson<{ jobs: EnterpriseJob[] }>("/enterprise/jobs"),
+  retryEnterpriseJob: (jobId: string) =>
+    requestJson<{ id: string; status: string }>(`/enterprise/jobs/${jobId}/retry`, {
+      method: "POST",
+    }),
+  listEnterpriseRunbooks: () =>
+    requestJson<{ runbooks: EnterpriseRunbook[] }>("/enterprise/runbooks"),
+  getSlackApprovalPreview: () => requestJson<Record<string, unknown>>("/enterprise/slack/preview"),
+  sendPagerDutyWebhook: (payload: { summary: string; service: string; severity: string }) =>
+    requestJson<{ status: string; incident_id: string; run_id: string; job_id: string }>(
+      "/enterprise/webhooks/pagerduty",
+      { method: "POST", body: payload },
+    ),
+  listChaosScenarios: () =>
+    requestJson<{ scenarios: ChaosScenarioSpec[] }>("/enterprise/chaos"),
+  triggerChaosScenario: (name: string) =>
+    requestJson<{ scenario: string; incident_id: string; job_id: string }>(
+      `/enterprise/chaos/${encodeURIComponent(name)}/trigger`,
+      { method: "POST" },
+    ),
   resetSimulation: () => requestJson<Record<string, unknown>>("/sim/reset", { method: "POST" }),
 };

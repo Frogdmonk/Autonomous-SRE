@@ -32,11 +32,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from sqlalchemy import select
 
             from apps.api.db import get_session_factory
+            from apps.api.integrations_ops import seed_default_runbooks
             from apps.api.models import Base, HistoricalIncidentRow
+            from apps.api.security import seed_default_operators
             from memory.ingest import load_seed_records
 
             Base.metadata.create_all(app.state.engine)
             with get_session_factory()() as db:
+                seed_default_operators(db)
+                seed_default_runbooks(db)
                 existing = db.execute(select(HistoricalIncidentRow.id).limit(1)).first()
                 if existing is None:
                     for rec in load_seed_records():
@@ -61,17 +65,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     db.commit()
         detector_task: asyncio.Task[None] | None = None
         monitor_task: asyncio.Task[None] | None = None
+        worker_task: asyncio.Task[None] | None = None
+        app.state.job_worker_active = False
         if cfg.detector_enabled:
             from apps.api.detector import run_detector_loop
-            from apps.api.monitor import run_target_monitor_loop
 
             detector_task = asyncio.create_task(run_detector_loop(cfg))
+            logger.info("Incident detector background task started")
+        if cfg.detector_enabled or cfg.target_monitor_enabled:
+            from apps.api.monitor import run_target_monitor_loop
+
             monitor_task = asyncio.create_task(run_target_monitor_loop(cfg))
-            logger.info("Incident detector & live target monitor background tasks started")
+            logger.info("Live target monitor background task started")
+        if cfg.job_worker_enabled and ":memory:" not in cfg.database_url:
+            from apps.api.db import get_session_factory
+            from apps.api.job_queue import run_job_worker_loop
+            from apps.api.workflow_runner import WorkflowService
+
+            wf_svc = getattr(app.state, "workflow_service", None)
+            if wf_svc is None:
+                wf_svc = WorkflowService(settings=cfg, session_factory=get_session_factory())
+                app.state.workflow_service = wf_svc
+            app.state.job_worker_active = True
+            worker_task = asyncio.create_task(
+                run_job_worker_loop(cfg, get_session_factory(), wf_svc)
+            )
+            logger.info("Durable job queue worker started")
         try:
             yield
         finally:
-            for bg in (detector_task, monitor_task):
+            app.state.job_worker_active = False
+            for bg in (detector_task, monitor_task, worker_task):
                 if bg is not None:
                     bg.cancel()
                     try:
@@ -124,6 +148,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "apps.api.routers.sim",
         "apps.api.routers.observability",
         "apps.api.routers.connect",
+        "apps.api.routers.store",
+        "apps.api.routers.enterprise",
     ):
         try:
             mod = __import__(router_mod, fromlist=["router"])

@@ -20,12 +20,15 @@ import {
 import {
   Button,
   Callout,
+  MetricStrip,
+  PageHeader,
   SheetDialog,
   Skeleton,
   StatusPill,
   Surface,
   formatRelativeTime,
 } from "@/components/ui";
+import { useToast } from "@/components/providers";
 import { api, ApiClientError } from "@/lib/api";
 
 const FAULT_KIND_OPTIONS = [
@@ -39,6 +42,7 @@ const FAULT_KIND_OPTIONS = [
 export default function OverviewPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [banner, setBanner] = useState<{
     tone: "success" | "error" | "info";
     title: string;
@@ -69,12 +73,18 @@ export default function OverviewPage() {
     mutationFn: api.launchFaultAndInvestigate,
     onSuccess: (res) => {
       setCustomOpen(false);
+      pushToast({
+        tone: "info",
+        title: "Fault injected & agent launched",
+        description: `${res.fault} -> investigating incident ${res.incident_id.slice(0, 8)}`,
+      });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
       queryClient.invalidateQueries({ queryKey: ["sim-state"] });
       router.push(`/incidents/${res.incident_id}`);
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : String(err);
+      pushToast({ tone: "error", title: "Could not inject fault", description: msg });
       setBanner({ tone: "error", title: "Could not inject fault", message: msg });
     },
   });
@@ -82,18 +92,17 @@ export default function OverviewPage() {
   const resetMut = useMutation({
     mutationFn: api.resetSimulation,
     onSuccess: () => {
-      setBanner({
-        tone: "info",
+      pushToast({
+        tone: "success",
         title: "Simulation restored to baseline",
-        message:
-          "All injected faults cleared across checkout-api, payments-service, inventory-service, and sim-db.",
+        description: "Cleared active faults across all 7 e-commerce microservices & sim-db.",
       });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
       queryClient.invalidateQueries({ queryKey: ["sim-state"] });
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : String(err);
-      setBanner({ tone: "error", title: "Reset failed", message: msg });
+      pushToast({ tone: "error", title: "Reset failed", description: msg });
     },
   });
 
@@ -106,46 +115,42 @@ export default function OverviewPage() {
   return (
     <div className="space-y-8">
       {/* Header + 1-Click Live Fault Injection CTA */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.025em] text-white">
-            Operations Overview
-          </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Inject real faults into the live microservices, watch the agent diagnose root cause, and approve its fix at the Human Gate.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            size="md"
-            disabled={launchMut.isPending}
-            onClick={() => launchMut.mutate({ mode: "random", auto_investigate: true })}
-          >
-            <Zap className="h-4 w-4" />
-            {launchMut.isPending ? "Injecting & Launching…" : "Inject New Fault & Test Agent"}
-          </Button>
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={launchMut.isPending}
-            onClick={() => setCustomOpen(true)}
-          >
-            <Sliders className="h-3.5 w-3.5" />
-            Custom Fault…
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              summaryQ.refetch();
-              simStateQ.refetch();
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Operations Overview"
+        description="Inject real faults into the 7-microservice mesh, watch LangGraph diagnose root cause with PII scrubbing & Hybrid RAG, and approve remediations at the Human Gate."
+        actions={
+          <>
+            <Button
+              variant="primary"
+              size="md"
+              disabled={launchMut.isPending}
+              onClick={() => launchMut.mutate({ mode: "random", auto_investigate: true })}
+            >
+              <Zap className="h-4 w-4" />
+              {launchMut.isPending ? "Injecting & Launching…" : "Inject New Fault & Test Agent"}
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={launchMut.isPending}
+              onClick={() => setCustomOpen(true)}
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              Custom Fault…
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                summaryQ.refetch();
+                simStateQ.refetch();
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        }
+      />
 
       {launchMut.isPending && (
         <Callout
@@ -227,128 +232,125 @@ export default function OverviewPage() {
       {/* LIVE MICROSERVICES HEALTH STRIP */}
       <div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            <Server className="h-3.5 w-3.5 text-[#0A84FF]" />
-            Live Simulated Microservices
+          <div className="flex items-center gap-2 text-xs font-medium text-[#98989F]">
+            <Server className="h-3.5 w-3.5 text-[#63636A]" />
+            E-Commerce Service Mesh (8 nodes)
           </div>
           <Link
             href="/observability"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#0A84FF]/35 bg-[#0A84FF]/10 px-3 py-1 text-[11.5px] font-medium text-[#64D2FF] transition hover:bg-[#0A84FF]/20"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#98989F] transition hover:text-white"
           >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#30D158]" />
-            Open Live Glass Box (Grafana · Tempo · Loki · AI Brain)
+            Inspect telemetry in Glass Box
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {(["checkout-api", "payments-service", "inventory-service", "sim-db"] as const).map(
+          {(
+            [
+              "checkout-api",
+              "payments-service",
+              "inventory-service",
+              "catalog-search-service",
+              "cart-service",
+              "shipping-service",
+              "notifications-service",
+              "sim-db",
+            ] as const
+          ).map(
             (svcName) => {
               const st = liveServices[svcName];
               const faults = Object.keys(st?.active_faults || {});
               const hasFault = faults.length > 0;
               return (
-                <Surface
-                  key={svcName}
-                  highlight={hasFault ? "red" : "none"}
-                  className="p-4"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-code text-xs font-semibold text-white">
-                      {svcName}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                        hasFault
-                          ? "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF6961]"
-                          : "border-[#30D158]/30 bg-[#30D158]/15 text-[#5CE17E]"
-                      }`}
-                    >
+                <Link key={svcName} href="/observability" className="group block">
+                  <Surface
+                    highlight={hasFault ? "red" : "none"}
+                    className="h-full p-4 group-hover:-translate-y-[1px] group-hover:border-white/[0.16]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono-code text-xs font-semibold text-white">
+                        {svcName}
+                      </span>
                       <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          hasFault ? "bg-[#FF453A] animate-beacon" : "bg-[#30D158]"
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          hasFault
+                            ? "border-[#FF453A]/40 bg-[#FF453A]/15 text-[#FF6961]"
+                            : "border-[#30D158]/30 bg-[#30D158]/15 text-[#5CE17E]"
                         }`}
-                      />
-                      {hasFault ? "Fault Active" : "Healthy"}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 flex items-center gap-3 font-mono-code text-[11px] text-zinc-400 tabular-nums">
-                    <span>{st?.version || "—"}</span>
-                    <span>·</span>
-                    <span>{st?.replicas ?? "—"}x</span>
-                    <span>·</span>
-                    <span>restarts {st?.restart_count ?? 0}</span>
-                  </div>
-                  {hasFault ? (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {faults.map((fk) => (
+                      >
                         <span
-                          key={fk}
-                          className="rounded-md border border-[#FF453A]/35 bg-[#FF453A]/15 px-1.5 py-0.5 font-mono-code text-[10px] text-[#FFB4AF]"
-                        >
-                          fault: {fk}
-                        </span>
-                      ))}
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            hasFault ? "bg-[#FF453A] animate-beacon" : "bg-[#30D158]"
+                          }`}
+                        />
+                        {hasFault ? "Fault Active" : "Healthy"}
+                      </span>
                     </div>
-                  ) : (
-                    <div className="mt-2 text-[11px] text-zinc-500">0 active faults</div>
-                  )}
-                </Surface>
+                    <div className="mt-2.5 flex items-center gap-3 font-mono-code text-[11px] text-zinc-400 tabular-nums">
+                      <span>{st?.version || "—"}</span>
+                      <span>·</span>
+                      <span>{st?.replicas ?? "—"}x</span>
+                      <span>·</span>
+                      <span>restarts {st?.restart_count ?? 0}</span>
+                    </div>
+                    {hasFault ? (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {faults.map((fk) => (
+                          <span
+                            key={fk}
+                            className="rounded-md border border-[#FF453A]/35 bg-[#FF453A]/15 px-1.5 py-0.5 font-mono-code text-[10px] text-[#FFB4AF]"
+                          >
+                            fault: {fk}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="mt-2 text-[11px] text-zinc-500">0 active faults</div>
+                    )}
+                  </Surface>
+                </Link>
               );
             },
           )}
         </div>
       </div>
 
-      {/* Metric Tiles */}
+      {/* Metric Strip */}
       {summaryQ.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
         </div>
       ) : summaryQ.data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Surface className="p-5">
-            <div className="text-xs font-medium text-zinc-400">Active Incidents</div>
-            <div className="mt-2 text-4xl font-semibold tracking-tight text-white tabular-nums">
-              {summaryQ.data.counts.active}
-            </div>
-            <div className="mt-1.5 text-[11px] text-zinc-500">Currently open or investigating</div>
-          </Surface>
-
-          <Surface
-            highlight={summaryQ.data.counts.awaiting_approval > 0 ? "amber" : "none"}
-            className="p-5"
-          >
-            <div className="text-xs font-medium text-zinc-400">Awaiting Approval</div>
-            <div
-              className={`mt-2 text-4xl font-semibold tracking-tight tabular-nums ${
-                summaryQ.data.counts.awaiting_approval > 0 ? "text-[#FFD060]" : "text-white"
-              }`}
-            >
-              {summaryQ.data.counts.awaiting_approval}
-            </div>
-            <div className="mt-1.5 text-[11px] text-zinc-500">Paused at human safety gate</div>
-          </Surface>
-
-          <Surface className="p-5">
-            <div className="text-xs font-medium text-zinc-400">Resolved Today</div>
-            <div className="mt-2 text-4xl font-semibold tracking-tight text-[#5CE17E] tabular-nums">
-              {summaryQ.data.counts.resolved_today}
-            </div>
-            <div className="mt-1.5 text-[11px] text-zinc-500">Verified or cleared incidents</div>
-          </Surface>
-
-          <Surface className="p-5">
-            <div className="text-xs font-medium text-zinc-400">Platform Health</div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <StatusPill value={summaryQ.data.health.api} />
-              <StatusPill value={summaryQ.data.health.database} />
-            </div>
-            <div className="mt-2.5 text-[11px] text-zinc-500">API · Database · Detector</div>
-          </Surface>
-        </div>
+        <MetricStrip
+          items={[
+            {
+              label: "Active Incidents",
+              value: summaryQ.data.counts.active,
+              detail: "Open or investigating",
+            },
+            {
+              label: "Awaiting Human Gate",
+              value: summaryQ.data.counts.awaiting_approval,
+              detail: "Paused for operator sign-off",
+              accent: summaryQ.data.counts.awaiting_approval > 0 ? "amber" : "default",
+            },
+            {
+              label: "Resolved Today",
+              value: summaryQ.data.counts.resolved_today,
+              detail: "SLO recovery verified",
+              accent: "green",
+            },
+            {
+              label: "Platform Health",
+              value: summaryQ.data.health.api === "ok" ? "Operational" : summaryQ.data.health.api,
+              detail: `API ${summaryQ.data.health.api} · DB ${summaryQ.data.health.database}`,
+              accent: summaryQ.data.health.api === "ok" ? "green" : "amber",
+            },
+          ]}
+        />
       ) : null}
 
       {/* Main Workspace: Recent Incidents + 1-Click Scenario Launcher */}
@@ -519,6 +521,10 @@ export default function OverviewPage() {
               <option value="inventory-service">inventory-service (:8103)</option>
               <option value="payments-service">payments-service (:8102)</option>
               <option value="checkout-api">checkout-api (:8101)</option>
+              <option value="catalog-search-service">catalog-search-service (:8104)</option>
+              <option value="cart-service">cart-service (:8105)</option>
+              <option value="shipping-service">shipping-service (:8106)</option>
+              <option value="notifications-service">notifications-service (:8107)</option>
               <option value="sim-db">sim-db (simulated PostgreSQL)</option>
             </select>
           </div>

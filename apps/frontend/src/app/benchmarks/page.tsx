@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
-  Award,
   BarChart3,
   BookOpen,
   CheckCircle2,
@@ -14,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { MetricStrip, PageHeader } from "@/components/ui";
 
 function pct(v: number | undefined | null): string {
   if (v === undefined || v === null) return "—";
@@ -34,111 +34,78 @@ export default function BenchmarksPage() {
 
   return (
     <div className="space-y-7">
-      {/* Apple-HIG Hero Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#30D158]/30 bg-[#30D158]/10 px-3 py-1 text-[11px] font-medium text-[#5CE17E]">
-            <Award className="h-3.5 w-3.5" />
-            Measured System Benchmarks &amp; Security Scorecard
-          </div>
-          <h1 className="mt-2.5 text-[28px] font-semibold tracking-tight text-white">
-            Empirical Evaluation &amp; Safety Guardrails
-          </h1>
-          <p className="mt-1 max-w-2xl text-[13.5px] text-zinc-400">
-            Reproducible metrics measured directly against the live simulated microservices stack, cached local embeddings, and automated negative security suite — zero synthetic scorecard padding.
-          </p>
-        </div>
-
-        <Link
-          href="/observability"
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] px-4 py-2 text-xs font-medium text-white transition hover:bg-white/[0.12]"
-        >
-          Inspect Live Glass Box
-        </Link>
-      </div>
+      {/* Apple Carbon Header */}
+      <PageHeader
+        title="Benchmarks & Safety Scorecard"
+        description="Reproducible accuracy metrics against live simulated incidents, cached BGE embeddings, and automated negative security tests."
+        actions={
+          <Link
+            href="/observability"
+            className="inline-flex items-center gap-1.5 rounded-[9px] border border-white/[0.1] bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-[#E5E5EA] transition hover:bg-white/[0.09]"
+          >
+            Inspect Glass Box
+          </Link>
+        }
+      />
 
       {q.isLoading || !data ? (
-        <div className="rounded-3xl border border-white/[0.08] bg-[#0e121a]/80 p-12 text-center text-sm text-zinc-400">
+        <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-12 text-center text-sm text-[#8E8E93]">
           Loading measured evaluation artifacts…
         </div>
       ) : (
         <>
-          {/* Hero KPI Grid */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-3xl border border-[#0A84FF]/30 bg-gradient-to-br from-[#0A84FF]/[0.14] to-transparent p-5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64D2FF]">
-                Root-Cause Top-1 Accuracy
-              </div>
-              <div className="mt-2 font-mono-code text-3xl font-bold text-white tabular-nums">
-                {e2e ? pct(e2e.summary.root_cause_top1_accuracy) : "Pending run"}
-              </div>
-              <div className="mt-1.5 text-xs text-zinc-400">
-                {e2e
-                  ? `${e2e.summary.root_cause_top1_exact}/${e2e.summary.n} scenarios exact match (category + service)`
-                  : "Run evaluation/run_eval.py to populate"}
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-[#30D158]/30 bg-gradient-to-br from-[#30D158]/[0.14] to-transparent p-5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5CE17E]">
-                Evidence Citation Validity
-              </div>
-              <div className="mt-2 font-mono-code text-3xl font-bold text-white tabular-nums">
-                {e2e ? pct(e2e.summary.citation_validity_rate) : "100% gate"}
-              </div>
-              <div className="mt-1.5 text-xs text-zinc-400">
-                {e2e
-                  ? `Recovery verified: ${e2e.summary.recovery_verified_correct}/${e2e.summary.recovery_verified_n} · Key-signal recall ${pct(e2e.summary.mean_key_signal_recall)}`
-                  : "Deterministic validator rejects hallucinated EV IDs"}
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-[#BF5AF2]/30 bg-gradient-to-br from-[#BF5AF2]/[0.14] to-transparent p-5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#DA8FFF]">
-                Hybrid RAG Precision &amp; Gate
-              </div>
-              <div className="mt-2 font-mono-code text-3xl font-bold text-white tabular-nums">
-                {hybrid ? `MRR ${hybrid.mrr.toFixed(3)}` : "—"}
-              </div>
-              <div className="mt-1.5 text-xs text-zinc-400">
-                {hybrid
-                  ? `Recall@5 ${hybrid.recall_at_5.toFixed(2)} · Neg FP Rate ${hybrid.no_relevant_fp_rate.toFixed(2)}`
-                  : "Run evaluation.retrieval_eval to populate"}
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-white/[0.1] bg-[#0e121a]/85 p-5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Security &amp; Live DB Activity
-              </div>
-              <div className="mt-2 font-mono-code text-3xl font-bold text-white tabular-nums">
-                {data.security_invariants.length}/{data.security_invariants.length} Guards
-              </div>
-              <div className="mt-1.5 text-xs text-zinc-400">
-                {data.live_stats.total_agent_runs} runs · {data.live_stats.total_audit_events} audit events · {data.live_stats.indexed_rag_records} RAG cases
-              </div>
-            </div>
-          </div>
+          {/* Unified Hero KPI Strip */}
+          <MetricStrip
+            items={[
+              {
+                label: "Root-Cause Top-1 Accuracy",
+                value: e2e ? pct(e2e.summary.root_cause_top1_accuracy) : "Pending run",
+                detail: e2e
+                  ? `${e2e.summary.root_cause_top1_exact}/${e2e.summary.n} exact match`
+                  : "Run evaluation/run_eval.py",
+              },
+              {
+                label: "Evidence Citation Validity",
+                value: e2e ? pct(e2e.summary.citation_validity_rate) : "100% gate",
+                detail: e2e
+                  ? `Recovery ${e2e.summary.recovery_verified_correct}/${e2e.summary.recovery_verified_n} verified`
+                  : "Validator rejects hallucinated IDs",
+                accent: "green",
+              },
+              {
+                label: "Hybrid RAG Precision",
+                value: hybrid ? `MRR ${hybrid.mrr.toFixed(3)}` : "—",
+                detail: hybrid
+                  ? `Recall@5 ${hybrid.recall_at_5.toFixed(2)} · FP ${hybrid.no_relevant_fp_rate.toFixed(2)}`
+                  : "Run evaluation.retrieval_eval",
+              },
+              {
+                label: "Security & DB Guards",
+                value: `${data.security_invariants.length}/${data.security_invariants.length} Guards`,
+                detail: `${data.live_stats.total_agent_runs} runs · ${data.live_stats.total_audit_events} audit events`,
+              },
+            ]}
+          />
 
           {/* Section 1: Hybrid RAG Ablation */}
-          <section className="rounded-3xl border border-white/[0.08] bg-[#0e121a]/85 p-6 backdrop-blur-xl">
+          <section className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-[#BF5AF2]" />
-                  <h2 className="text-[16px] font-semibold text-white">
+                  <BookOpen className="h-4 w-4 text-[#8E8E93]" />
+                  <h2 className="text-[15px] font-semibold text-[#F5F5F7]">
                     Historical Memory (RAG) Ablation Study
                   </h2>
                 </div>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-1 text-xs text-[#8E8E93]">
                   {retrieval
-                    ? `${retrieval.metadata.corpus_size} incidents · ${retrieval.metadata.probe_count} low-overlap probes (${retrieval.metadata.graded_probes} graded, ${retrieval.metadata.negative_probes} no-relevant) · ${retrieval.metadata.embedding_model} · Cosine floor = ${retrieval.results.min_semantic_score ?? 0}`
+                    ? `${retrieval.metadata.corpus_size} incidents · ${retrieval.metadata.probe_count} probes (${retrieval.metadata.graded_probes} graded, ${retrieval.metadata.negative_probes} no-relevant) · ${retrieval.metadata.embedding_model}`
                     : "No retrieval_eval.json found yet."}
                 </p>
               </div>
               {retrieval && (
-                <span className="rounded-full border border-[#30D158]/30 bg-[#30D158]/15 px-3 py-1 text-[11px] font-semibold text-[#5CE17E]">
-                  Selected: {retrieval.results.recommended_mode.toUpperCase()} (RRF k=60 + Cosine Gate)
+                <span className="rounded-full border border-white/[0.1] bg-[#0A0A0C] px-3 py-1 font-mono-code text-[11px] font-medium text-[#E5E5EA]">
+                  Selected: {retrieval.results.recommended_mode.toUpperCase()} (Cosine ≥ {retrieval.results.min_semantic_score ?? 0})
                 </span>
               )}
             </div>
@@ -147,7 +114,7 @@ export default function BenchmarksPage() {
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-white/[0.08] text-[11px] uppercase tracking-wider text-zinc-500">
+                    <tr className="border-b border-white/[0.08] text-[11px] uppercase tracking-wider text-[#63636A]">
                       <th className="py-2.5 pr-4">Retrieval Mode</th>
                       <th className="py-2.5 pr-4">Recall@5</th>
                       <th className="py-2.5 pr-4">MRR</th>
@@ -162,13 +129,13 @@ export default function BenchmarksPage() {
                       return (
                         <tr
                           key={mode}
-                          className={isWinner ? "bg-[#BF5AF2]/[0.07]" : ""}
+                          className={isWinner ? "bg-white/[0.03]" : ""}
                         >
-                          <td className="py-3 pr-4 font-mono-code font-semibold text-white">
+                          <td className="py-3 pr-4 font-mono-code font-semibold text-[#F5F5F7]">
                             {mode}
                             {isWinner && (
-                              <span className="ml-2 rounded-full bg-[#BF5AF2]/25 px-2 py-0.5 text-[10px] text-[#DA8FFF]">
-                                best
+                              <span className="ml-2 rounded-full bg-white/[0.12] px-2 py-0.5 text-[10px] text-[#F5F5F7]">
+                                selected
                               </span>
                             )}
                           </td>
@@ -202,12 +169,12 @@ export default function BenchmarksPage() {
           </section>
 
           {/* Section 2: End-to-End Agent Evaluation Matrix */}
-          <section className="rounded-3xl border border-white/[0.08] bg-[#0e121a]/85 p-6 backdrop-blur-xl">
+          <section className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-[#0A84FF]" />
-                  <h2 className="text-[16px] font-semibold text-white">
+                  <BarChart3 className="h-4 w-4 text-[#8E8E93]" />
+                  <h2 className="text-[15px] font-semibold text-[#F5F5F7]">
                     Live End-to-End Agent Evaluation Matrix
                   </h2>
                 </div>
@@ -301,32 +268,32 @@ export default function BenchmarksPage() {
           </section>
 
           {/* Section 3: Enforced Security & Governance Invariants */}
-          <section className="rounded-3xl border border-white/[0.08] bg-[#0e121a]/85 p-6 backdrop-blur-xl">
+          <section className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-6">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#30D158]" />
-              <h2 className="text-[16px] font-semibold text-white">
-                Enforced Safety &amp; Security Invariants (12 Negative Security Tests)
+              <ShieldCheck className="h-4 w-4 text-[#8E8E93]" />
+              <h2 className="text-[15px] font-semibold text-[#F5F5F7]">
+                Enforced Safety &amp; Security Invariants
               </h2>
             </div>
-            <p className="mt-1 text-xs text-zinc-400">
-              Verified automatically by <span className="font-mono-code text-zinc-300">uv run pytest tests/security -v</span> on every commit.
+            <p className="mt-1 text-xs text-[#8E8E93]">
+              Verified automatically by <span className="font-mono-code text-[#D1D1D6]">uv run pytest tests/security -v</span> on every commit.
             </p>
 
             <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {data.security_invariants.map((inv) => (
                 <div
                   key={inv.id}
-                  className="rounded-2xl border border-white/[0.07] bg-black/30 p-4"
+                  className="rounded-[10px] border border-white/[0.07] bg-[#0A0A0C] p-4"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-code text-[11px] font-bold text-[#30D158]">
+                    <span className="font-mono-code text-[11px] font-semibold text-[#98989F]">
                       {inv.id}
                     </span>
                     <Lock className="h-3.5 w-3.5 text-[#30D158]" />
                   </div>
-                  <div className="mt-1.5 text-[13px] font-semibold text-white">{inv.title}</div>
-                  <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-400">{inv.rule}</p>
-                  <div className="mt-2 truncate font-mono-code text-[10px] text-zinc-500">
+                  <div className="mt-1.5 text-[13px] font-semibold text-[#F5F5F7]">{inv.title}</div>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-[#8E8E93]">{inv.rule}</p>
+                  <div className="mt-2 truncate font-mono-code text-[10px] text-[#63636A]">
                     {inv.test}
                   </div>
                 </div>

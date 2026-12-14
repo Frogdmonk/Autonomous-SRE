@@ -1,0 +1,30 @@
+name: noisy_db_degradation
+description: "Primary database outage across inventory & payments masked by benign gateway latency jitter on checkout-api."
+fault_steps:
+  - service: inventory-service
+    kind: db_down
+    params: {}
+    duration_seconds: 240
+  - service: payments-service
+    kind: db_down
+    params: {}
+    duration_seconds: 240
+  - service: checkout-api
+    kind: latency
+    params:
+      delay_seconds: 0.35
+    duration_seconds: 180
+expected_alerts:
+  - DatabaseConnectionErrors
+ground_truth:
+  root_cause_category: database_unavailable
+  culprit_service: sim-db
+  key_signals:
+    - db_errors
+    - connection_refused
+effective_fixes:
+  - action_type: restart_service
+    target_service: sim-db
+ineffective_fixes:
+  - action_type: scale_service
+    target_service: checkout-api

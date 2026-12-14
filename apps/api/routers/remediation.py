@@ -17,6 +17,7 @@ from agents.remediation.schemas import compute_params_hash
 from apps.api.audit import write_audit
 from apps.api.db import get_db, get_session_factory
 from apps.api.errors import ApiError
+from apps.api.job_queue import enqueue_job
 from apps.api.models import (
     AgentRun,
     ApprovalRow,
@@ -26,6 +27,7 @@ from apps.api.models import (
     RemediationProposalRow,
     VerificationRow,
 )
+from apps.api.security import resolve_operator_context
 from apps.api.workflow_runner import WorkflowService
 
 logger = logging.getLogger(__name__)
@@ -165,10 +167,18 @@ async def approve_remediation(
     request: Request,
     body: ApprovalDecisionBody | None = None,
     async_exec: bool = Query(default=False),
+    authorization: str | None = Header(default=None, alias="Authorization"),
     x_operator: str | None = Header(default=None, alias="X-Operator"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    operator = _require_operator(x_operator)
+    op_ctx = resolve_operator_context(
+        authorization=authorization,
+        x_operator=x_operator,
+        db=db,
+        settings=request.app.state.settings,
+        required_roles=("approver", "admin"),
+    )
+    operator = op_ctx.username
     reason = body.reason if body else ""
 
     proposal = db.get(RemediationProposalRow, proposal_id)
@@ -250,23 +260,36 @@ async def approve_remediation(
             "proposal_id": str(proposal.id),
             "params_hash": current_hash,
             "reason": reason,
+            "role": op_ctx.role,
+            "tenant_id": op_ctx.tenant_id,
+            "auth_method": op_ctx.auth_method,
         },
     )
+    if async_exec and getattr(request.app.state, "job_worker_active", False):
+        enqueue_job(
+            db,
+            job_type="resume_remediation",
+            incident_id=proposal.incident_id,
+            run_id=proposal.run_id,
+            proposal_id=proposal.id,
+            payload={"decision": "approved", "operator": operator, "reason": reason},
+        )
     db.commit()
     db.refresh(approval)
 
     svc = _get_workflow_service(request)
     if async_exec:
-        _spawn_resume_task(
-            request,
-            svc=svc,
-            incident_id=proposal.incident_id,
-            run_id=proposal.run_id,
-            proposal_id=proposal.id,
-            decision="approved",
-            operator=operator,
-            reason=reason,
-        )
+        if not getattr(request.app.state, "job_worker_active", False):
+            _spawn_resume_task(
+                request,
+                svc=svc,
+                incident_id=proposal.incident_id,
+                run_id=proposal.run_id,
+                proposal_id=proposal.id,
+                decision="approved",
+                operator=operator,
+                reason=reason,
+            )
     else:
         await svc.resume_run(
             incident_id=proposal.incident_id,
@@ -293,10 +316,18 @@ async def reject_remediation(
     request: Request,
     body: ApprovalDecisionBody | None = None,
     async_exec: bool = Query(default=False),
+    authorization: str | None = Header(default=None, alias="Authorization"),
     x_operator: str | None = Header(default=None, alias="X-Operator"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    operator = _require_operator(x_operator)
+    op_ctx = resolve_operator_context(
+        authorization=authorization,
+        x_operator=x_operator,
+        db=db,
+        settings=request.app.state.settings,
+        required_roles=("approver", "admin"),
+    )
+    operator = op_ctx.username
     reason = body.reason if body else ""
 
     proposal = db.get(RemediationProposalRow, proposal_id)
@@ -339,23 +370,39 @@ async def reject_remediation(
         actor_type="human",
         incident_id=proposal.incident_id,
         run_id=proposal.run_id,
-        payload={"proposal_id": str(proposal.id), "reason": reason},
+        payload={
+            "proposal_id": str(proposal.id),
+            "reason": reason,
+            "role": op_ctx.role,
+            "tenant_id": op_ctx.tenant_id,
+            "auth_method": op_ctx.auth_method,
+        },
     )
+    if async_exec and getattr(request.app.state, "job_worker_active", False):
+        enqueue_job(
+            db,
+            job_type="resume_remediation",
+            incident_id=proposal.incident_id,
+            run_id=proposal.run_id,
+            proposal_id=proposal.id,
+            payload={"decision": "rejected", "operator": operator, "reason": reason},
+        )
     db.commit()
     db.refresh(approval)
 
     svc = _get_workflow_service(request)
     if async_exec:
-        _spawn_resume_task(
-            request,
-            svc=svc,
-            incident_id=proposal.incident_id,
-            run_id=proposal.run_id,
-            proposal_id=proposal.id,
-            decision="rejected",
-            operator=operator,
-            reason=reason,
-        )
+        if not getattr(request.app.state, "job_worker_active", False):
+            _spawn_resume_task(
+                request,
+                svc=svc,
+                incident_id=proposal.incident_id,
+                run_id=proposal.run_id,
+                proposal_id=proposal.id,
+                decision="rejected",
+                operator=operator,
+                reason=reason,
+            )
     else:
         await svc.resume_run(
             incident_id=proposal.incident_id,

@@ -13,6 +13,10 @@ class KnownService(StrEnum):
     CHECKOUT_API = "checkout-api"
     PAYMENTS_SERVICE = "payments-service"
     INVENTORY_SERVICE = "inventory-service"
+    CATALOG_SEARCH_SERVICE = "catalog-search-service"
+    CART_SERVICE = "cart-service"
+    SHIPPING_SERVICE = "shipping-service"
+    NOTIFICATIONS_SERVICE = "notifications-service"
     SIM_DB = "sim-db"
 
 

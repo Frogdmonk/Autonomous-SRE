@@ -18,6 +18,7 @@ from agents.remediation.registry import get_action_spec
 from agents.remediation.schemas import compute_idempotency_key, compute_params_hash
 from apps.api.audit import write_audit
 from apps.api.models import ApprovalRow, ExecutionRow, RemediationProposalRow
+from integrations.remediation_backends import RemediationBackend, SimControllerBackend
 from integrations.sim_controller.client import SimControllerClient, SimControllerError
 
 
@@ -41,6 +42,7 @@ async def execute_approved_proposal(
     sim_client: SimControllerClient,
     timeout_seconds: float = 10.0,
     approval_id_override: uuid.UUID | None = None,
+    backend: RemediationBackend | None = None,
 ) -> ExecutionRow:
     """Verify DB approval invariants and execute an allowlisted action with idempotency."""
     proposal = db.execute(
@@ -179,10 +181,12 @@ async def execute_approved_proposal(
     if existing is not None:
         return existing
 
+    active_backend: RemediationBackend = backend or SimControllerBackend(sim_client)
+
     # Capture previous state before executing
     previous_state: dict[str, Any] = {}
     try:
-        full_state = await asyncio.wait_for(sim_client.get_state(), timeout=timeout_seconds)
+        full_state = await asyncio.wait_for(active_backend.get_state(), timeout=timeout_seconds)
         previous_state = dict(full_state.get("services", {}).get(proposal.target_service, {}))
     except Exception:
         previous_state = {}
@@ -214,7 +218,7 @@ async def execute_approved_proposal(
     try:
         result = await asyncio.wait_for(
             _dispatch_action(
-                sim_client,
+                active_backend,
                 proposal.action_type,
                 proposal.target_service,
                 dict(proposal.params or {}),
@@ -269,25 +273,25 @@ async def execute_approved_proposal(
 
 
 async def _dispatch_action(
-    sim_client: SimControllerClient,
+    backend: RemediationBackend,
     action_type: str,
     target_service: str,
     params: dict[str, Any],
 ) -> dict[str, Any]:
     if action_type == "restart_service":
-        return await sim_client.restart_service(target_service)
+        return await backend.restart_service(target_service)
     if action_type == "rollback_deployment":
-        return await sim_client.rollback_deployment(target_service, str(params["target_version"]))
+        return await backend.rollback_deployment(target_service, str(params["target_version"]))
     if action_type == "scale_service":
-        return await sim_client.scale_service(target_service, int(params["replicas"]))
+        return await backend.scale_service(target_service, int(params["replicas"]))
     if action_type == "clear_cache":
-        return await sim_client.clear_cache(target_service)
+        return await backend.clear_cache(target_service)
     if action_type == "toggle_feature_flag":
-        return await sim_client.toggle_feature_flag(
+        return await backend.toggle_feature_flag(
             target_service, str(params["flag"]), bool(params["enabled"])
         )
     if action_type in ("get_service_status", "run_health_check"):
-        state = await sim_client.get_state()
+        state = await backend.get_state()
         return {
             "service": target_service,
             "state": state.get("services", {}).get(target_service, {}),

@@ -27,6 +27,7 @@ from tenacity import (
     wait_exponential_jitter,
 )
 
+from agents.security.pii_redactor import redact_pii
 from integrations.gemini.client import DEFAULT_GEMINI_MODEL, create_gemini_chat_model
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,7 @@ class StructuredResult[T: BaseModel]:
     usage: TokenUsage = field(default_factory=TokenUsage)
     provider: str = ""
     model_name: str = ""
+    pii_redacted_count: int = 0
 
 
 def _is_transient_error(exc: BaseException) -> bool:
@@ -147,6 +149,7 @@ class GroqClient:
         max_retries: int = 3,
         temperature: float = 0.1,
         min_interval_seconds: float = 0.0,
+        redact_pii_enabled: bool = True,
         chat_model: AsyncChatModelProtocol | None = None,
         fallback_chat_model: AsyncChatModelProtocol | None = None,
         fallback_model_name: str = "",
@@ -154,6 +157,7 @@ class GroqClient:
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.min_interval_seconds = min_interval_seconds
+        self.redact_pii_enabled = redact_pii_enabled
         self._lock = asyncio.Lock()
         self._last_call_ts = 0.0
         self.active_provider: str = "fake"
@@ -331,9 +335,23 @@ class GroqClient:
                 messages,
             )
 
+    def _scrub_prompt(self, text: str) -> tuple[str, int]:
+        if not self.redact_pii_enabled or not text:
+            return text, 0
+        report = redact_pii(text)
+        if report.total_redactions > 0:
+            logger.warning(
+                "Pre-LLM PII scrubber redacted %d sensitive item(s): %s",
+                report.total_redactions,
+                report.counts_by_type,
+            )
+        return report.redacted_text, report.total_redactions
+
     async def complete_text(self, system_prompt: str, user_prompt: str) -> tuple[str, TokenUsage]:
+        sys_clean, _ = self._scrub_prompt(system_prompt)
+        usr_clean, _ = self._scrub_prompt(user_prompt)
         return await self._invoke_once(
-            [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+            [SystemMessage(content=sys_clean), HumanMessage(content=usr_clean)]
         )
 
     async def _structured_for_model(
@@ -397,24 +415,29 @@ class GroqClient:
         system_prompt: str,
         user_prompt: str,
     ) -> StructuredResult[T]:
+        sys_clean, n1 = self._scrub_prompt(system_prompt)
+        usr_clean, n2 = self._scrub_prompt(user_prompt)
+        total_scrubbed = n1 + n2
         schema_json = json.dumps(schema.model_json_schema(), indent=2)
         sys_msg = SystemMessage(
             content=(
-                f"{system_prompt}\n\n"
+                f"{sys_clean}\n\n"
                 "Respond ONLY with valid JSON matching this JSON Schema (no markdown prose):\n"
                 f"{schema_json}"
             )
         )
-        messages: list[BaseMessage] = [sys_msg, HumanMessage(content=user_prompt)]
+        messages: list[BaseMessage] = [sys_msg, HumanMessage(content=usr_clean)]
 
         try:
-            return await self._structured_for_model(
+            res = await self._structured_for_model(
                 schema,
                 model=self._primary_model,
                 provider_label=self._primary_provider,
                 model_label=self._primary_model_name,
                 messages=messages,
             )
+            res.pii_redacted_count = total_scrubbed
+            return res
         except Exception as primary_exc:
             if self._fallback_model is None or self._fallback_provider is None:
                 raise
@@ -425,10 +448,12 @@ class GroqClient:
                 self._fallback_provider,
                 self._fallback_model_name,
             )
-            return await self._structured_for_model(
+            res = await self._structured_for_model(
                 schema,
                 model=self._fallback_model,
                 provider_label=self._fallback_provider,
                 model_label=self._fallback_model_name,
                 messages=messages,
             )
+            res.pii_redacted_count = total_scrubbed
+            return res

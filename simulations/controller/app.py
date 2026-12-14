@@ -15,12 +15,48 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from simulations.scenarios.loader import load_public_scenarios
 
-KnownService = Literal["checkout-api", "payments-service", "inventory-service", "sim-db"]
+KnownService = Literal[
+    "checkout-api",
+    "payments-service",
+    "inventory-service",
+    "catalog-search-service",
+    "cart-service",
+    "shipping-service",
+    "notifications-service",
+    "sim-db",
+]
+
+APP_SERVICES: tuple[str, ...] = (
+    "checkout-api",
+    "payments-service",
+    "inventory-service",
+    "catalog-search-service",
+    "cart-service",
+    "shipping-service",
+    "notifications-service",
+)
+
+DB_DEPENDENT_SERVICES: tuple[str, ...] = (
+    "payments-service",
+    "inventory-service",
+    "catalog-search-service",
+    "cart-service",
+    "shipping-service",
+    "notifications-service",
+)
 
 DEFAULT_SERVICE_URLS: dict[str, str] = {
     "checkout-api": os.environ.get("CHECKOUT_API_URL", "http://checkout-api:8101"),
     "payments-service": os.environ.get("PAYMENTS_SERVICE_URL", "http://payments-service:8102"),
     "inventory-service": os.environ.get("INVENTORY_SERVICE_URL", "http://inventory-service:8103"),
+    "catalog-search-service": os.environ.get(
+        "CATALOG_SEARCH_URL", "http://catalog-search-service:8104"
+    ),
+    "cart-service": os.environ.get("CART_SERVICE_URL", "http://cart-service:8105"),
+    "shipping-service": os.environ.get("SHIPPING_SERVICE_URL", "http://shipping-service:8106"),
+    "notifications-service": os.environ.get(
+        "NOTIFICATIONS_SERVICE_URL", "http://notifications-service:8107"
+    ),
 }
 
 
@@ -76,35 +112,20 @@ def create_controller_app(
     urls = dict(service_urls or DEFAULT_SERVICE_URLS)
     scenarios = load_public_scenarios()
 
+    def _default_app_mirror() -> dict[str, Any]:
+        return {
+            "version": "v1.4.0",
+            "previous_version": "v1.3.9",
+            "replicas": 2,
+            "restart_count": 0,
+            "cache_clear_count": 0,
+            "feature_flags": {},
+            "active_faults": {},
+        }
+
     # Track in-memory service state mirror (including sim-db which is not an HTTP service)
     state_mirror: dict[str, dict[str, Any]] = {
-        "checkout-api": {
-            "version": "v1.4.0",
-            "previous_version": "v1.3.9",
-            "replicas": 2,
-            "restart_count": 0,
-            "cache_clear_count": 0,
-            "feature_flags": {},
-            "active_faults": {},
-        },
-        "payments-service": {
-            "version": "v1.4.0",
-            "previous_version": "v1.3.9",
-            "replicas": 2,
-            "restart_count": 0,
-            "cache_clear_count": 0,
-            "feature_flags": {},
-            "active_faults": {},
-        },
-        "inventory-service": {
-            "version": "v1.4.0",
-            "previous_version": "v1.3.9",
-            "replicas": 2,
-            "restart_count": 0,
-            "cache_clear_count": 0,
-            "feature_flags": {},
-            "active_faults": {},
-        },
+        **{svc: _default_app_mirror() for svc in APP_SERVICES},
         "sim-db": {
             "version": "pg16",
             "previous_version": "pg16",
@@ -147,7 +168,7 @@ def create_controller_app(
     async def get_state(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _verify_token(authorization)
         # Refresh live snapshots from running microservices for current faults/versions
-        for svc in ("checkout-api", "payments-service", "inventory-service"):
+        for svc in APP_SERVICES:
             if svc in urls:
                 try:
                     async with httpx.AsyncClient(
@@ -169,10 +190,8 @@ def create_controller_app(
         applied: list[dict[str, Any]] = []
         if req.service == "sim-db" or req.kind == "db_down":
             state_mirror["sim-db"]["active_faults"]["db_down"] = {"kind": "db_down"}
-            targets = (
-                ("payments-service", "inventory-service")
-                if req.service == "sim-db"
-                else (req.service,)
+            targets: tuple[str, ...] = (
+                DB_DEPENDENT_SERVICES if req.service == "sim-db" else (req.service,)
             )
             for tgt in targets:
                 res = await _post_service(
@@ -292,7 +311,7 @@ def create_controller_app(
     async def reset_all(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _verify_token(authorization)
         results: dict[str, Any] = {}
-        for svc in ("checkout-api", "payments-service", "inventory-service"):
+        for svc in APP_SERVICES:
             results[svc] = await _post_service(svc, "/internal/remediate", {"action": "reset"})
             state_mirror[svc]["active_faults"] = {}
             state_mirror[svc]["version"] = "v1.4.0"
@@ -313,7 +332,7 @@ def create_controller_app(
             state_mirror["sim-db"]["restart_count"] += 1
             state_mirror["sim-db"]["active_faults"].pop("db_down", None)
             # Restarting sim-db clears db_down faults on dependent services
-            for dep in ("payments-service", "inventory-service"):
+            for dep in DB_DEPENDENT_SERVICES:
                 await _post_service(dep, "/internal/remediate", {"action": "restart"})
                 state_mirror[dep]["active_faults"].pop("db_down", None)
             return {

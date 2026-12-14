@@ -1,0 +1,30 @@
+name: search_cache_stampede
+description: "Multi-fault storefront degradation: catalog-search-service CPU saturation paired with cart-service pricing latency spike."
+fault_steps:
+  - service: catalog-search-service
+    kind: cpu_burn
+    params:
+      duty_cycle: 0.9
+    duration_seconds: 120
+  - service: cart-service
+    kind: latency
+    params:
+      delay_seconds: 1.7
+    duration_seconds: 240
+expected_alerts:
+  - HighCPU
+  - HighLatencyP95
+ground_truth:
+  root_cause_category: resource_exhaustion
+  culprit_service: catalog-search-service
+  key_signals:
+    - high_cpu
+    - latency_p95
+effective_fixes:
+  - action_type: restart_service
+    target_service: catalog-search-service
+  - action_type: restart_service
+    target_service: cart-service
+ineffective_fixes:
+  - action_type: clear_cache
+    target_service: notifications-service

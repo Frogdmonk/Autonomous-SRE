@@ -24,6 +24,14 @@ SERVICE_TARGETS: dict[str, str] = {
     "checkout-api": os.environ.get("CHECKOUT_API_URL", "http://127.0.0.1:8101"),
     "payments-service": os.environ.get("PAYMENTS_SERVICE_URL", "http://127.0.0.1:8102"),
     "inventory-service": os.environ.get("INVENTORY_SERVICE_URL", "http://127.0.0.1:8103"),
+    "catalog-search-service": os.environ.get(
+        "CATALOG_SEARCH_URL", "http://127.0.0.1:8104"
+    ),
+    "cart-service": os.environ.get("CART_SERVICE_URL", "http://127.0.0.1:8105"),
+    "shipping-service": os.environ.get("SHIPPING_SERVICE_URL", "http://127.0.0.1:8106"),
+    "notifications-service": os.environ.get(
+        "NOTIFICATIONS_SERVICE_URL", "http://127.0.0.1:8107"
+    ),
 }
 
 _METRIC_LINE_RE = re.compile(
@@ -229,6 +237,14 @@ class LocalTelemetryStore:
             services[svc] = latest
 
         dep_timeouts = self.get_dep_timeout_rate("checkout-api", 12.0)
+        downstream_svcs = (
+            "catalog-search-service",
+            "cart-service",
+            "inventory-service",
+            "payments-service",
+            "shipping-service",
+            "notifications-service",
+        )
         topology_edges = [
             {
                 "from": "loadgen",
@@ -238,38 +254,28 @@ class LocalTelemetryStore:
                 "error_rate_pct": services["checkout-api"]["error_rate_pct"],
                 "timeout_rate": 0.0,
             },
-            {
-                "from": "checkout-api",
-                "to": "payments-service",
-                "rps": services["payments-service"]["rps"],
-                "p95_ms": services["payments-service"]["p95_ms"],
-                "error_rate_pct": services["payments-service"]["error_rate_pct"],
-                "timeout_rate": round(dep_timeouts.get("payments-service", 0.0), 2),
-            },
-            {
-                "from": "checkout-api",
-                "to": "inventory-service",
-                "rps": services["inventory-service"]["rps"],
-                "p95_ms": services["inventory-service"]["p95_ms"],
-                "error_rate_pct": services["inventory-service"]["error_rate_pct"],
-                "timeout_rate": round(dep_timeouts.get("inventory-service", 0.0), 2),
-            },
-            {
-                "from": "payments-service",
-                "to": "sim-db",
-                "rps": services["payments-service"]["rps"],
-                "p95_ms": services["payments-service"]["p95_ms"],
-                "error_rate_pct": min(100.0, services["payments-service"]["db_errors"] * 10.0),
-                "timeout_rate": 0.0,
-            },
-            {
-                "from": "inventory-service",
-                "to": "sim-db",
-                "rps": services["inventory-service"]["rps"],
-                "p95_ms": services["inventory-service"]["p95_ms"],
-                "error_rate_pct": min(100.0, services["inventory-service"]["db_errors"] * 10.0),
-                "timeout_rate": 0.0,
-            },
+            *[
+                {
+                    "from": "checkout-api",
+                    "to": svc,
+                    "rps": services[svc]["rps"],
+                    "p95_ms": services[svc]["p95_ms"],
+                    "error_rate_pct": services[svc]["error_rate_pct"],
+                    "timeout_rate": round(dep_timeouts.get(svc, 0.0), 2),
+                }
+                for svc in downstream_svcs
+            ],
+            *[
+                {
+                    "from": svc,
+                    "to": "sim-db",
+                    "rps": services[svc]["rps"],
+                    "p95_ms": services[svc]["p95_ms"],
+                    "error_rate_pct": min(100.0, services[svc]["db_errors"] * 10.0),
+                    "timeout_rate": 0.0,
+                }
+                for svc in downstream_svcs
+            ],
         ]
 
         traces_out: list[dict[str, Any]] = []

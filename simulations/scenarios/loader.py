@@ -14,6 +14,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 SCENARIOS_DIR = Path(__file__).resolve().parent
+CHAOS_SCENARIOS_DIR = SCENARIOS_DIR / "chaos"
 
 FaultKind = Literal["latency", "error_rate", "db_down", "cpu_burn", "hang"]
 RootCauseCategory = Literal[
@@ -29,7 +30,16 @@ RootCauseCategory = Literal[
 class FaultStep(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    service: Literal["checkout-api", "payments-service", "inventory-service", "sim-db"]
+    service: Literal[
+        "checkout-api",
+        "payments-service",
+        "inventory-service",
+        "catalog-search-service",
+        "cart-service",
+        "shipping-service",
+        "notifications-service",
+        "sim-db",
+    ]
     kind: FaultKind
     params: dict[str, Any] = Field(default_factory=dict)
     duration_seconds: int = Field(default=180, ge=1, le=300)
@@ -136,3 +146,11 @@ def load_eval_scenarios(directory: Path | None = None) -> list[EvalScenarioCase]
                 )
             )
     return cases
+
+
+def load_chaos_scenarios(directory: Path | None = None) -> dict[str, PublicScenarioSpec]:
+    """Load multi-fault cascading chaos scenarios from simulations/scenarios/chaos."""
+    base = directory or CHAOS_SCENARIOS_DIR
+    if not base.exists():
+        return {}
+    return load_public_scenarios(base)

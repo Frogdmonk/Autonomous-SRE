@@ -1,6 +1,6 @@
 """One-command local stack launcher (no Docker Desktop required).
 
-Runs all 3 simulated microservices, sim-controller, local Prometheus/Loki/Tempo collector,
+Runs all 7 e-commerce microservices, sim-controller, local Prometheus/Loki/Tempo collector,
 loadgen, FastAPI platform API (with SQLite + cached fastembed RAG + live detector), and
 the Next.js operator dashboard on 127.0.0.1.
 """
@@ -25,6 +25,10 @@ def main() -> int:
             "CHECKOUT_API_URL": "http://127.0.0.1:8101",
             "PAYMENTS_SERVICE_URL": "http://127.0.0.1:8102",
             "INVENTORY_SERVICE_URL": "http://127.0.0.1:8103",
+            "CATALOG_SEARCH_URL": "http://127.0.0.1:8104",
+            "CART_SERVICE_URL": "http://127.0.0.1:8105",
+            "SHIPPING_SERVICE_URL": "http://127.0.0.1:8106",
+            "NOTIFICATIONS_SERVICE_URL": "http://127.0.0.1:8107",
             "SIM_CONTROLLER_URL": "http://127.0.0.1:8110",
             "SIM_CONTROLLER_TOKEN": base_env.get("SIM_CONTROLLER_TOKEN", "change-me-locally"),
             "LOKI_PUSH_URL": "http://127.0.0.1:9090/loki/api/v1/push",
@@ -33,12 +37,13 @@ def main() -> int:
             "TEMPO_URL": "http://127.0.0.1:9090",
             "DATABASE_URL": "sqlite:///./local_dev.db",
             "EMBEDDING_CACHE_DIR": str(ROOT / ".models"),
-            "DETECTOR_ENABLED": "true",
+            "DETECTOR_ENABLED": "false",
+            "TARGET_MONITOR_ENABLED": "true",
             "DETECTOR_POLL_INTERVAL_SECONDS": "5",
             "VERIFY_SETTLE_SECONDS": "4",
             "VERIFY_POLL_SECONDS": "2",
             "VERIFY_TIMEOUT_SECONDS": "30",
-            "LOADGEN_RPS": "4",
+            "LOADGEN_RPS": "5",
             "API_BASE_URL": "http://127.0.0.1:8000",
             "API_DEV_TOKEN": base_env.get("API_DEV_TOKEN", "change-me-locally"),
             "HF_HUB_DISABLE_XET": "1",
@@ -73,6 +78,70 @@ def main() -> int:
                 "127.0.0.1",
                 "--port",
                 "8103",
+                "--log-level",
+                "warning",
+            ],
+            ROOT,
+        ),
+        (
+            "catalog-search-service",
+            [
+                python_exe,
+                "-m",
+                "uvicorn",
+                "simulations.services.catalog_search_service.app:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8104",
+                "--log-level",
+                "warning",
+            ],
+            ROOT,
+        ),
+        (
+            "cart-service",
+            [
+                python_exe,
+                "-m",
+                "uvicorn",
+                "simulations.services.cart_service.app:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8105",
+                "--log-level",
+                "warning",
+            ],
+            ROOT,
+        ),
+        (
+            "shipping-service",
+            [
+                python_exe,
+                "-m",
+                "uvicorn",
+                "simulations.services.shipping_service.app:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8106",
+                "--log-level",
+                "warning",
+            ],
+            ROOT,
+        ),
+        (
+            "notifications-service",
+            [
+                python_exe,
+                "-m",
+                "uvicorn",
+                "simulations.services.notifications_service.app:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8107",
                 "--log-level",
                 "warning",
             ],
@@ -149,9 +218,9 @@ def main() -> int:
         for name, cmd, cwd in specs:
             print(f"[local-stack] Starting {name}...", flush=True)
             procs.append((name, subprocess.Popen(cmd, cwd=cwd, env=base_env)))
-        time.sleep(2.5)
+        time.sleep(3.0)
 
-        print("[local-stack] Starting loadgen (4 rps)...", flush=True)
+        print("[local-stack] Starting loadgen (5 rps)...", flush=True)
         procs.append(
             (
                 "loadgen",
@@ -177,12 +246,13 @@ def main() -> int:
         )
 
         print(
-            "[local-stack] ALL 8 SERVICES STARTED:\n"
+            "[local-stack] ALL 12 PROCESSES STARTED:\n"
             "  Dashboard:      http://127.0.0.1:3000\n"
             "  Platform API:   http://127.0.0.1:8000/docs\n"
             "  Local Obs API:  http://127.0.0.1:9090/api/v1/alerts\n"
             "  sim-controller: http://127.0.0.1:8110/health\n"
-            "  Services:       checkout :8101 | payments :8102 | inventory :8103",
+            "  Microservices:  checkout :8101 | payments :8102 | inventory :8103 | "
+            "catalog-search :8104 | cart :8105 | shipping :8106 | notifications :8107",
             flush=True,
         )
         while True:

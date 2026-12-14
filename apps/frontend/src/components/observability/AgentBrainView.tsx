@@ -70,7 +70,7 @@ export function AgentBrainView({ data }: { data: LiveObservabilitySnapshot }) {
   return (
     <div className="space-y-4">
       {/* Header + Live LangGraph Pipeline */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-5 backdrop-blur-xl">
+      <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -190,7 +190,7 @@ export function AgentBrainView({ data }: { data: LiveObservabilitySnapshot }) {
       {/* 3-Column Glass Box: Tool Calls | RAG Memory | LLM Reasoning */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Column 1: Exact Queries the Agent Executed */}
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-4 backdrop-blur-xl">
+        <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FileSearch className="h-4 w-4 text-[#FF9F0A]" />
@@ -241,7 +241,7 @@ export function AgentBrainView({ data }: { data: LiveObservabilitySnapshot }) {
         </div>
 
         {/* Column 2: Hybrid RAG Historical Records */}
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-4 backdrop-blur-xl">
+        <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BookOpen className="h-4 w-4 text-[#BF5AF2]" />
@@ -290,7 +290,7 @@ export function AgentBrainView({ data }: { data: LiveObservabilitySnapshot }) {
         </div>
 
         {/* Column 3: LLM Root-Cause Hypotheses */}
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0e121a]/80 p-4 backdrop-blur-xl">
+        <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#0A84FF]" />

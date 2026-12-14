@@ -14,6 +14,8 @@ async function proxyRequest(
 
   const headers = new Headers();
   headers.set("X-API-Token", API_DEV_TOKEN);
+  const auth = request.headers.get("authorization");
+  if (auth) headers.set("Authorization", auth);
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
   const operator = request.headers.get("x-operator");

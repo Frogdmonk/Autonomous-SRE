@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from apps.api.audit import write_audit
 from apps.api.db import get_db, get_session_factory
 from apps.api.errors import ApiError
+from apps.api.job_queue import enqueue_job
 from apps.api.models import AgentRun, Incident
 from apps.api.workflow_runner import WorkflowService
 from integrations.sim_controller.client import SimControllerClient, SimControllerError
@@ -22,7 +23,16 @@ from simulations.scenarios.loader import load_public_scenarios
 
 router = APIRouter(prefix="/sim", tags=["simulation"])
 
-KnownSimService = Literal["checkout-api", "payments-service", "inventory-service", "sim-db"]
+KnownSimService = Literal[
+    "checkout-api",
+    "payments-service",
+    "inventory-service",
+    "catalog-search-service",
+    "cart-service",
+    "shipping-service",
+    "notifications-service",
+    "sim-db",
+]
 SimFaultKind = Literal["latency", "error_rate", "db_down", "cpu_burn", "hang"]
 
 CORE_SCENARIOS = (
@@ -205,16 +215,25 @@ async def launch_fault_and_investigate(
     )
 
     run_id: str | None = None
+    use_durable_queue = bool(getattr(request.app.state, "job_worker_active", False))
     if body.auto_investigate:
         run = AgentRun(incident_id=inc.id, status="queued")
         db.add(run)
         db.flush()
         run_id = str(run.id)
+        if use_durable_queue:
+            enqueue_job(
+                db,
+                job_type="investigate",
+                incident_id=inc.id,
+                run_id=run.id,
+                payload={"primary_service": primary_service, "fault": fault_label},
+            )
 
     db.commit()
     db.refresh(inc)
 
-    if run_id is not None:
+    if run_id is not None and not use_durable_queue:
         svc = _get_workflow_service(request)
         r_uuid = uuid.UUID(run_id)
         i_uuid = inc.id

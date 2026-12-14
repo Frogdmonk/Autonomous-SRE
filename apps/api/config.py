@@ -35,6 +35,7 @@ class Settings(BaseSettings):
 
     sim_controller_url: str = Field(default="http://sim-controller:8110")
     sim_controller_token: str = Field(default="change-me-locally")
+    checkout_api_url: str = Field(default="http://127.0.0.1:8101")
     api_dev_token: str = Field(default="change-me-locally")
 
     prometheus_url: str = Field(default="http://prometheus:9090")
@@ -53,9 +54,27 @@ class Settings(BaseSettings):
 
     detector_poll_interval_seconds: int = Field(default=10, ge=1, le=300)
     detector_enabled: bool = Field(default=False)
+    target_monitor_enabled: bool = Field(default=False)
 
     eval_operator: str = Field(default="eval-harness")
     eval_results_dir: str = Field(default="evaluation/results")
+
+    # Enterprise Production Controls
+    remediation_backend: str = Field(default="sim")  # "sim" | "kubernetes"
+    k8s_api_server: str = Field(default="")
+    k8s_bearer_token: str = Field(default="")
+    k8s_namespace: str = Field(default="production")
+    k8s_dry_run: bool = Field(default=True)
+    k8s_verify_ssl: bool = Field(default=True)
+
+    auth_jwt_secret: str = Field(default="local-dev-jwt-secret-change-in-prod")
+    auth_jwt_ttl_minutes: int = Field(default=480, ge=5, le=10080)
+    rbac_strict_mode: bool = Field(default=False)
+
+    slack_signing_secret: str = Field(default="")
+    slack_webhook_url: str = Field(default="")
+    pagerduty_webhook_secret: str = Field(default="")
+    job_worker_enabled: bool = Field(default=True)
 
     @property
     def langfuse_enabled(self) -> bool:

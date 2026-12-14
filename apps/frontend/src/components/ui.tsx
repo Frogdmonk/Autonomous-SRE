@@ -38,16 +38,16 @@ export function Surface({
   children: React.ReactNode;
 }) {
   const ring: Record<string, string> = {
-    none: "border-white/[0.08] bg-[#11151d]/85",
+    none: "border-white/[0.08] bg-[#111114] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]",
     amber:
-      "border-[#FF9F0A]/40 bg-gradient-to-b from-[#FF9F0A]/[0.09] to-[#11151d]/95 shadow-[0_0_40px_-15px_rgba(255,159,10,0.35)]",
-    blue: "border-[#0A84FF]/35 bg-gradient-to-b from-[#0A84FF]/[0.08] to-[#11151d]/95",
-    green: "border-[#30D158]/35 bg-gradient-to-b from-[#30D158]/[0.07] to-[#11151d]/95",
-    red: "border-[#FF453A]/35 bg-gradient-to-b from-[#FF453A]/[0.08] to-[#11151d]/95",
+      "border-[#FF9F0A]/35 bg-[#111114] bg-gradient-to-b from-[#FF9F0A]/[0.05] to-transparent shadow-[inset_0_1px_0_rgba(255,159,10,0.12)]",
+    blue: "border-[#0A84FF]/30 bg-[#111114] bg-gradient-to-b from-[#0A84FF]/[0.04] to-transparent",
+    green: "border-[#30D158]/30 bg-[#111114] bg-gradient-to-b from-[#30D158]/[0.04] to-transparent",
+    red: "border-[#FF453A]/40 bg-[#111114] bg-gradient-to-b from-[#FF453A]/[0.06] to-transparent",
   };
   return (
     <div
-      className={`rounded-2xl border backdrop-blur-xl transition-colors ${ring[highlight]} ${className}`}
+      className={`rounded-[14px] border transition-colors duration-150 ${ring[highlight]} ${className}`}
     >
       {children}
     </div>
@@ -133,25 +133,107 @@ export function Button({
 }) {
   const variants: Record<string, string> = {
     primary:
-      "bg-[#0A84FF] hover:bg-[#2994FF] active:bg-[#0071E3] text-white border-transparent shadow-[0_1px_2px_rgba(0,0,0,0.4)]",
+      "bg-[#F5F5F7] hover:bg-white active:bg-[#E5E5EA] text-[#09090B] font-semibold border-transparent shadow-[0_1px_2px_rgba(0,0,0,0.35)]",
     secondary:
-      "bg-white/[0.07] hover:bg-white/[0.12] active:bg-white/[0.05] text-[#f5f5f7] border-white/[0.1]",
+      "bg-white/[0.05] hover:bg-white/[0.09] active:bg-white/[0.04] text-[#E5E5EA] border-white/[0.1]",
     success:
-      "bg-[#30D158] hover:bg-[#3CE065] active:bg-[#24B949] text-[#051B0B] font-semibold border-transparent shadow-[0_2px_12px_-2px_rgba(48,209,88,0.45)]",
+      "bg-[#248A3D] hover:bg-[#2CA048] active:bg-[#1E7533] text-white font-semibold border-transparent",
     danger:
-      "bg-[#FF453A]/15 hover:bg-[#FF453A]/25 active:bg-[#FF453A]/30 text-[#FF6961] border-[#FF453A]/35",
-    ghost: "bg-transparent hover:bg-white/[0.07] text-zinc-300 border-transparent",
+      "bg-[#FF453A]/10 hover:bg-[#FF453A]/18 active:bg-[#FF453A]/25 text-[#FF6961] border-[#FF453A]/30",
+    ghost: "bg-transparent hover:bg-white/[0.06] text-[#98989F] hover:text-white border-transparent",
   };
   const sizes: Record<string, string> = {
-    sm: "px-3 py-1.5 text-xs rounded-lg",
-    md: "px-4 py-2 text-[13px] rounded-xl",
-    lg: "px-5 py-2.5 text-sm rounded-xl",
+    sm: "px-3 py-1.5 text-xs rounded-[8px]",
+    md: "px-3.5 py-2 text-[13px] rounded-[9px]",
+    lg: "px-4.5 py-2.5 text-sm rounded-[10px]",
   };
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-1.5 border font-medium transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 border font-medium transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${variants[variant]} ${sizes[size]} ${className}`}
     />
+  );
+}
+
+export function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-[5px] border border-white/[0.12] bg-white/[0.05] px-1.5 font-mono-code text-[10px] font-medium text-[#98989F]">
+      {children}
+    </kbd>
+  );
+}
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  badge?: React.ReactNode;
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
+      <div className="min-w-0">
+        <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[#F5F5F7]">
+          {title}
+        </h1>
+        {description && (
+          <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-[#8E8E93]">
+            {description}
+          </p>
+        )}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function MetricStrip({
+  items,
+}: {
+  items: Array<{
+    label: string;
+    value: string | number;
+    detail?: string;
+    accent?: "default" | "green" | "amber" | "red";
+  }>;
+}) {
+  const colsClass =
+    items.length >= 6
+      ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+      : items.length === 5
+        ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4";
+  return (
+    <div
+      className={`grid ${colsClass} divide-y divide-white/[0.07] overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#111114] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:divide-x sm:divide-y-0`}
+    >
+      {items.map((item) => {
+        const valColor =
+          item.accent === "green"
+            ? "text-[#30D158]"
+            : item.accent === "amber"
+              ? "text-[#FF9F0A]"
+              : item.accent === "red"
+                ? "text-[#FF453A]"
+                : "text-[#F5F5F7]";
+        return (
+          <div key={item.label} className="px-4 py-3.5 sm:px-5 sm:py-4">
+            <div className="text-[11px] font-medium text-[#8E8E93]">{item.label}</div>
+            <div
+              className={`mt-1.5 font-mono-code text-[22px] font-semibold tracking-tight tabular-nums ${valColor}`}
+            >
+              {item.value}
+            </div>
+            {item.detail && (
+              <div className="mt-0.5 truncate text-[11px] text-[#63636A]">{item.detail}</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -165,7 +247,7 @@ export function SegmentedControl<T extends string>({
   onChange: (next: T) => void;
 }) {
   return (
-    <div className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-white/[0.08] bg-white/[0.04] p-1">
+    <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[10px] border border-white/[0.08] bg-[#0A0A0C] p-0.5">
       {options.map((opt) => {
         const active = opt.id === value;
         return (
@@ -173,10 +255,10 @@ export function SegmentedControl<T extends string>({
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150 ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium transition-all duration-150 ${
               active
-                ? "bg-white/[0.14] text-white shadow-[0_1px_3px_rgba(0,0,0,0.45)]"
-                : "text-zinc-400 hover:text-zinc-200"
+                ? "bg-white/[0.12] text-[#F5F5F7] shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+                : "text-[#8E8E93] hover:text-[#D1D1D6]"
             }`}
           >
             <span>{opt.label}</span>
@@ -353,7 +435,7 @@ export function SheetDialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#141923] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+        className="w-full max-w-lg rounded-[14px] border border-white/[0.12] bg-[#141417] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-4">

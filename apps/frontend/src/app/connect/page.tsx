@@ -24,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { Button, PageHeader } from "@/components/ui";
 import type { ConnectedTarget } from "@/lib/types";
 
 const PRESETS = [
@@ -215,36 +216,27 @@ export default function ConnectAppPage() {
 
   return (
     <div className="space-y-7">
-      {/* Apple-HIG Hero */}
-      <div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#30D158]/30 bg-[#30D158]/10 px-3 py-1 text-[11px] font-medium text-[#5CE17E]">
-          <Plug className="h-3.5 w-3.5" />
-          Plug-and-Play SRE Plugin · Zero Config
-        </div>
-        <h1 className="mt-2.5 text-[28px] font-semibold tracking-tight text-white">
-          Connect Any Live Website or WebApp
-        </h1>
-        <p className="mt-1 max-w-2xl text-[13.5px] text-zinc-400">
-          Paste any live URL to start real-time health &amp; latency monitoring immediately, or drop our 1-line{" "}
-          <span className="font-mono-code text-zinc-200">&lt;script&gt;</span> tag into any web app so the Autonomous SRE Agent diagnoses real user errors &amp; outages automatically.
-        </p>
-      </div>
+      {/* Apple Carbon Header */}
+      <PageHeader
+        title="Connect Any Live Website or WebApp"
+        description="Paste any URL to monitor availability & latency, or drop the 1-line script tag / Chrome MV3 extension to capture real fetch/XHR calls and JS errors."
+      />
 
       {/* 1-Step Spotlight Quick Connect Card */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-3xl border border-white/[0.1] bg-[#0e121a]/90 p-6 shadow-[0_16px_48px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+        className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-5"
       >
         <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_200px_140px_auto]">
           <div className="relative">
-            <Globe className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Globe className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#63636A]" />
             <input
               type="text"
               required
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Paste any URL (e.g. https://your-site.com or http://localhost:3001)"
-              className="w-full rounded-2xl border border-white/[0.12] bg-black/45 py-3 pr-4 pl-10 text-sm text-white placeholder-zinc-500 focus:border-[#0A84FF] focus:outline-none"
+              className="w-full rounded-[9px] border border-white/[0.1] bg-[#0A0A0C] py-2.5 pr-4 pl-10 text-sm text-white placeholder-[#63636A] focus:border-white/25 focus:outline-none"
             />
           </div>
 
@@ -253,31 +245,27 @@ export default function ConnectAppPage() {
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
             placeholder="Friendly name (optional)"
-            className="rounded-2xl border border-white/[0.12] bg-black/45 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:border-[#0A84FF] focus:outline-none"
+            className="rounded-[9px] border border-white/[0.1] bg-[#0A0A0C] px-3.5 py-2.5 text-sm text-white placeholder-[#63636A] focus:border-white/25 focus:outline-none"
           />
 
           <select
             value={kindInput}
             onChange={(e) => setKindInput(e.target.value as "website" | "api" | "webapp")}
-            className="rounded-2xl border border-white/[0.12] bg-black/60 px-3 py-3 text-sm text-white focus:border-[#0A84FF] focus:outline-none"
+            className="rounded-[9px] border border-white/[0.1] bg-[#0A0A0C] px-3 py-2.5 text-sm text-white focus:border-white/25 focus:outline-none"
           >
             <option value="website">Website</option>
             <option value="webapp">WebApp (+SDK)</option>
             <option value="api">REST / API</option>
           </select>
 
-          <button
-            type="submit"
-            disabled={connectMut.isPending}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#0A84FF] px-5 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgba(10,132,255,0.4)] transition hover:bg-[#3395ff] disabled:opacity-60"
-          >
+          <Button type="submit" variant="primary" size="lg" disabled={connectMut.isPending}>
             {connectMut.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Plug className="h-4 w-4" />
             )}
-            {connectMut.isPending ? "Probing…" : "Connect & Monitor"}
-          </button>
+            {connectMut.isPending ? "Probing…" : "Connect"}
+          </Button>
         </div>
 
         {/* 1-Click Live Try-It Presets + Advanced Toggle */}
@@ -546,16 +534,16 @@ export default function ConnectAppPage() {
       </section>
 
       {/* Chrome Extension · Live Tab Picker */}
-      <section className="rounded-3xl border border-[#0A84FF]/35 bg-gradient-to-r from-[#0A84FF]/[0.12] via-[#5E5CE6]/[0.08] to-transparent p-5">
+      <section className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2">
-              <Chrome className="h-4 w-4 text-[#64D2FF]" />
-              <h2 className="text-[15px] font-semibold text-white">
-                Chrome Extension · Live Tab Picker (Bypass CSP)
+              <Chrome className="h-4 w-4 text-[#8E8E93]" />
+              <h2 className="text-[14.5px] font-semibold text-[#F5F5F7]">
+                Chrome Extension · Live Tab Picker
               </h2>
-              <span className="rounded-full bg-[#30D158]/20 px-2 py-0.5 text-[10px] font-semibold text-[#5CE17E]">
-                Shows All Open Tabs
+              <span className="rounded-full border border-white/[0.08] bg-[#0A0A0C] px-2 py-0.5 text-[10px] font-medium text-[#98989F]">
+                CSP-Safe
               </span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-zinc-300">
@@ -594,7 +582,7 @@ export default function ConnectAppPage() {
 
       {/* 1-Line Drop-In WebApp Plugin Panel */}
       {activePluginTarget && (
-        <section className="rounded-3xl border border-white/[0.1] bg-[#0e121a]/85 p-6 backdrop-blur-xl">
+        <section className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">

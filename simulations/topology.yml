@@ -6,8 +6,12 @@ services:
     port: 8101
     role: edge-api
     dependencies:
-      - payments-service
+      - catalog-search-service
+      - cart-service
       - inventory-service
+      - payments-service
+      - shipping-service
+      - notifications-service
     default_version: "v1.4.0"
     previous_versions:
       - "v1.3.9"
@@ -41,6 +45,58 @@ services:
     feature_flags:
       - enable_inventory_cache
       - query_plan_hint
+
+  catalog-search-service:
+    port: 8104
+    role: discovery-service
+    dependencies:
+      - sim-db
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - enable_search_cache
+      - fuzzy_matching
+
+  cart-service:
+    port: 8105
+    role: commerce-service
+    dependencies:
+      - sim-db
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - enable_promo_engine
+      - cart_persistence
+
+  shipping-service:
+    port: 8106
+    role: fulfillment-service
+    dependencies:
+      - sim-db
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - multi_carrier_routing
+      - express_rate_cache
+
+  notifications-service:
+    port: 8107
+    role: messaging-service
+    dependencies:
+      - sim-db
+    default_version: "v1.4.0"
+    previous_versions:
+      - "v1.3.9"
+      - "v1.3.8"
+    feature_flags:
+      - async_email_queue
+      - sms_failover
 
   sim-db:
     port: 5432

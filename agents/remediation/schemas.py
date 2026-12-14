@@ -10,7 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from integrations.telemetry_types import KnownService
 
-AppService = Literal["checkout-api", "payments-service", "inventory-service"]
+AppService = Literal[
+    "checkout-api",
+    "payments-service",
+    "inventory-service",
+    "catalog-search-service",
+    "cart-service",
+    "shipping-service",
+    "notifications-service",
+]
 
 
 class RestartServiceAction(BaseModel):

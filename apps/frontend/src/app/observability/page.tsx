@@ -8,10 +8,7 @@ import {
   ArrowRight,
   Brain,
   CheckCircle2,
-  Cpu,
-  Eye,
   GitBranch,
-  Globe,
   Pause,
   Play,
   RotateCcw,
@@ -19,6 +16,7 @@ import {
   Terminal,
   Zap,
 } from "lucide-react";
+import { Button, PageHeader, SegmentedControl } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useOperator } from "@/components/providers";
 import { TopologyMap } from "@/components/observability/TopologyMap";
@@ -115,97 +113,69 @@ export default function LiveObservabilityPage() {
 
   return (
     <div className="space-y-6">
-      {/* Apple-style Hero Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                livePaused ? "bg-[#FF9F0A]" : "animate-pulse bg-[#30D158]"
-              }`}
+      {/* Apple Carbon Header */}
+      <PageHeader
+        title={
+          effectiveMode === "targets"
+            ? "Glass Box — Connected Applications"
+            : "Glass Box — Microservice Mesh"
+        }
+        description={
+          effectiveMode === "targets"
+            ? "Real-time topology, latency curves, browser fetch/XHR waterfalls, JS error streams, and AI root-cause reasoning."
+            : "Live Prometheus metrics, Tempo distributed traces, Loki structured logs, and LangGraph diagnostic stages."
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              value={effectiveMode}
+              onChange={(m) => setModePref(m)}
+              options={[
+                {
+                  id: "targets",
+                  label: `Latched Apps (${targetsQ.data?.targets.length ?? 0})`,
+                },
+                { id: "sim", label: "Microservices Lab" },
+              ]}
             />
-            {livePaused ? "Stream Paused" : "Live Glass Box · 2s telemetry stream"}
-          </div>
-          <h1 className="mt-2.5 text-[28px] font-semibold tracking-tight text-white">
-            {effectiveMode === "targets"
-              ? "Live Glass Box — Connected Websites & Network Calls"
-              : "Live Glass Box — Simulated Microservices Lab"}
-          </h1>
-          <p className="mt-1 max-w-2xl text-[13.5px] text-zinc-400">
-            {effectiveMode === "targets"
-              ? "Real-time topology, response latency charts, fetch/XHR waterfalls, JS error streams, and AI root-cause reasoning directly from the live websites & Chrome tabs you latched onto."
-              : "Watch synthetic traffic across simulated microservices, Grafana/Prometheus metrics, Tempo trace waterfalls, Loki logs, and LangGraph steps."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Source Switcher: Latched Live Websites vs Simulated Lab */}
-          <div className="inline-flex rounded-full border border-white/[0.1] bg-[#0e121a] p-1">
-            <button
-              type="button"
-              onClick={() => setModePref("targets")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                effectiveMode === "targets"
-                  ? "bg-[#30D158]/20 text-[#5CE17E]"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setLivePaused((p) => !p)}
             >
-              <Globe className="h-3.5 w-3.5" />
-              Latched Websites ({targetsQ.data?.targets.length ?? 0})
-            </button>
-            <button
-              type="button"
-              onClick={() => setModePref("sim")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                effectiveMode === "sim"
-                  ? "bg-[#0A84FF]/25 text-[#64D2FF]"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              Simulated Lab
-            </button>
+              {livePaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              {livePaused ? "Resume" : "Pause"}
+            </Button>
+            {effectiveMode === "sim" && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => resetMut.mutate()}
+                  disabled={resetMut.isPending}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => injectMut.mutate()}
+                  disabled={injectMut.isPending}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {injectMut.isPending ? "Injecting…" : "Inject Fault"}
+                </Button>
+              </>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setLivePaused((p) => !p)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.1]"
-          >
-            {livePaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-            {livePaused ? "Resume" : "Pause"}
-          </button>
-
-          {effectiveMode === "sim" && (
-            <>
-              <button
-                type="button"
-                onClick={() => resetMut.mutate()}
-                disabled={resetMut.isPending}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Faults
-              </button>
-
-              <button
-                type="button"
-                onClick={() => injectMut.mutate()}
-                disabled={injectMut.isPending}
-                className="inline-flex items-center gap-2 rounded-full bg-[#0A84FF] px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_20px_rgba(10,132,255,0.4)] transition hover:bg-[#3395ff] disabled:opacity-60"
-              >
-                <Zap className="h-3.5 w-3.5" />
-                {injectMut.isPending ? "Injecting & Collecting…" : "Inject New Fault & Watch Live"}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       {/* Mode 1: Real Latched Websites & Their Live Network Calls */}
       {effectiveMode === "targets" ? (
         targetsQ.isLoading || !targetsQ.data ? (
-          <div className="rounded-3xl border border-white/[0.08] bg-[#0e121a]/80 p-12 text-center text-sm text-zinc-400">
+          <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-12 text-center text-sm text-[#8E8E93]">
             Loading live latched website telemetry…
           </div>
         ) : (
@@ -240,45 +210,45 @@ export default function LiveObservabilityPage() {
           )}
 
           {pending && (
-            <div className="rounded-3xl border border-[#FF9F0A]/55 bg-gradient-to-r from-[#FF9F0A]/[0.14] via-[#FF9F0A]/[0.08] to-[#0A84FF]/[0.08] p-5 shadow-[0_0_32px_rgba(255,159,10,0.16)]">
+            <div className="rounded-[14px] border border-[#FF9F0A]/40 bg-[#111114] bg-gradient-to-b from-[#FF9F0A]/[0.06] to-transparent p-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="max-w-2xl">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="h-4 w-4 animate-pulse text-[#FFD60A]" />
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFD60A]">
-                      Human Gate · Agent Proposed a Live Fix
+                    <ShieldAlert className="h-4 w-4 text-[#FF9F0A]" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
+                      Human Gate · Approval Required
                     </span>
                   </div>
-                  <h2 className="mt-1 text-[16px] font-semibold text-white">
-                    <span className="font-mono-code text-[#FFD60A]">{pending.action_type}</span> on{" "}
+                  <h2 className="mt-1 text-[15px] font-semibold text-[#F5F5F7]">
+                    <span className="font-mono-code text-[#FFB340]">{pending.action_type}</span> on{" "}
                     <span className="font-mono-code">{pending.target_service}</span>
                   </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-200">{pending.rationale}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#98989F]">{pending.rationale}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link
                     href={`/incidents/${pending.incident_id}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.15] bg-black/30 px-4 py-2 text-xs font-medium text-white transition hover:bg-black/50"
+                    className="inline-flex items-center gap-1.5 rounded-[9px] border border-white/[0.1] bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-[#E5E5EA] transition hover:bg-white/[0.09]"
                   >
-                    Inspect Full Diagnosis &amp; Record
+                    Inspect Full Record
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="md"
                     onClick={() => approveMut.mutate(pending.id)}
                     disabled={approveMut.isPending}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#30D158] px-4 py-2 text-xs font-semibold text-black shadow-[0_6px_20px_rgba(48,209,88,0.35)] transition hover:bg-[#3ee066] disabled:opacity-60"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    {approveMut.isPending ? "Executing…" : "Approve & Watch It Fix Live"}
-                  </button>
+                    {approveMut.isPending ? "Executing…" : "Approve & Execute"}
+                  </Button>
                 </div>
               </div>
             </div>
           )}
 
           {liveQ.isLoading || !data ? (
-            <div className="rounded-3xl border border-white/[0.08] bg-[#0e121a]/80 p-12 text-center text-sm text-zinc-400">
+            <div className="rounded-[14px] border border-white/[0.08] bg-[#111114] p-12 text-center text-sm text-[#8E8E93]">
               Connecting to simulated telemetry stream…
             </div>
           ) : (
@@ -291,85 +261,96 @@ export default function LiveObservabilityPage() {
               />
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex flex-wrap gap-1 rounded-2xl border border-white/[0.08] bg-[#0e121a]/90 p-1">
-                  {(
-                    [
-                      ["all", "All Live Pillars", Eye],
-                      ["metrics", "Grafana / Prometheus", Activity],
-                      ["tempo", "Tempo Traces", GitBranch],
-                      ["agent", "Agentic AI & RAG", Brain],
-                      ["logs", "Loki Logs & Audit", Terminal],
-                    ] as const
-                  ).map(([id, label, Icon]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setActiveTab(id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
-                        activeTab === id
-                          ? "bg-white/[0.14] text-white shadow-sm"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  value={activeTab}
+                  onChange={setActiveTab}
+                  options={[
+                    { id: "all", label: "All Pillars" },
+                    { id: "metrics", label: "Prometheus" },
+                    { id: "tempo", label: "Tempo Traces" },
+                    { id: "agent", label: "LangGraph Brain" },
+                    { id: "logs", label: "Loki Logs" },
+                  ]}
+                />
 
                 {selectedService && (
-                  <div className="text-xs text-zinc-400">
-                    Filtered to{" "}
-                    <span className="font-mono-code font-semibold text-[#64D2FF]">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedService(null)}
+                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-xs text-[#D1D1D6] transition hover:border-white/[0.2]"
+                  >
+                    <span className="text-[#8E8E93]">Filtered to</span>
+                    <span className="font-mono-code font-semibold text-[#F5F5F7]">
                       {selectedService}
                     </span>
-                  </div>
+                    <span className="text-[#63636A]">×</span>
+                  </button>
                 )}
               </div>
 
               {(activeTab === "all" || activeTab === "metrics") && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center gap-2 px-1">
-                    <Activity className="h-4 w-4 text-[#FF9F0A]" />
-                    <h2 className="text-[14px] font-semibold text-white">
-                      Prometheus &amp; Grafana — Live Golden Signals
-                    </h2>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-2">
+                      <Activity className="h-4 w-4 text-[#98989F]" />
+                      <h2 className="text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
+                        Prometheus &amp; Grafana — Live Golden Signals
+                      </h2>
+                    </div>
+                    <span className="text-[12px] text-[#63636A]">
+                      {selectedService ? selectedService : "All 7 services"}
+                    </span>
                   </div>
                   <MetricsCharts data={data} selectedService={selectedService} />
                 </section>
               )}
 
               {(activeTab === "all" || activeTab === "tempo") && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center gap-2 px-1">
-                    <GitBranch className="h-4 w-4 text-[#64D2FF]" />
-                    <h2 className="text-[14px] font-semibold text-white">
-                      Tempo — Live Distributed Trace Waterfalls
-                    </h2>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-2">
+                      <GitBranch className="h-4 w-4 text-[#98989F]" />
+                      <h2 className="text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
+                        Tempo — Live Distributed Trace Waterfalls
+                      </h2>
+                    </div>
+                    <span className="text-[12px] text-[#63636A]">
+                      {selectedService ? selectedService : "End-to-end spans"}
+                    </span>
                   </div>
                   <TraceWaterfall data={data} selectedService={selectedService} />
                 </section>
               )}
 
               {(activeTab === "all" || activeTab === "agent") && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center gap-2 px-1">
-                    <Brain className="h-4 w-4 text-[#0A84FF]" />
-                    <h2 className="text-[14px] font-semibold text-white">
-                      Agentic AI — Live LangGraph Steps, Tool Queries &amp; RAG Reasoning
-                    </h2>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-2">
+                      <Brain className="h-4 w-4 text-[#98989F]" />
+                      <h2 className="text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
+                        Agentic AI — Live LangGraph Steps &amp; RAG Reasoning
+                      </h2>
+                    </div>
+                    <span className="text-[12px] text-[#63636A]">
+                      {data.stack.agent_ai.active_model}
+                    </span>
                   </div>
                   <AgentBrainView data={data} />
                 </section>
               )}
 
               {(activeTab === "all" || activeTab === "logs") && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center gap-2 px-1">
-                    <Terminal className="h-4 w-4 text-[#BF5AF2]" />
-                    <h2 className="text-[14px] font-semibold text-white">
-                      Loki Logs &amp; Immutable Audit Timeline
-                    </h2>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-2">
+                      <Terminal className="h-4 w-4 text-[#98989F]" />
+                      <h2 className="text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
+                        Loki Logs &amp; Immutable Audit Timeline
+                      </h2>
+                    </div>
+                    <span className="text-[12px] text-[#63636A]">
+                      {selectedService ? selectedService : "All streams"}
+                    </span>
                   </div>
                   <LiveLogsAndEventsView data={data} selectedService={selectedService} />
                 </section>
